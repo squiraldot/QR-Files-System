@@ -87,3 +87,16 @@ Never send bot tokens, Supabase service-role key, admin password/hash, local fil
 - Multiple workers are not the same as multiple bot identities.
 - Large files require streaming, bounded memory, backpressure, concurrency limits, timeout validation, and disk monitoring.
 - Do not claim 2 GB support end-to-end until tested on selected Render plan.
+
+
+## Locked deployment topology and framework choices
+- Backend and Telegram Local Bot API are separate Render services in one account/workspace.
+- Both use ephemeral filesystems; no persistent disk and no shared filesystem.
+- Backend uses Python + FastAPI.
+- QR Sharing uses Next.js on Vercel; Vercel never proxies file bytes.
+- Public QR URL: `https://qrsharing.com/f/{file_code}`. `file_code` is cryptographically random and opaque, never sequential.
+- Download gateway uses HTTP GET. Token path segments must be redacted from logs; set `Referrer-Policy: no-referrer`.
+- Analytics, visitor, and download logs have a maximum 7-day retention with automatic cleanup.
+
+## Required cross-service file streaming contract
+Local Bot API `getFile` returns a path on its own service filesystem. Backend cannot open it directly. Provide a private authenticated streaming relay/interface from the Local Bot API service boundary to Backend. It must restrict file access, stream with bounded memory/backpressure, avoid permanent duplicate copies, handle timeouts/concurrency/restarts, and trigger Telegram file re-resolution when an ephemeral path becomes stale. Exact relay protocol remains an implementation detail; it does not permit co-locating the services or adding persistent storage.
