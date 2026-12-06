@@ -35,6 +35,8 @@
 30. Analytics, visitor, and download logs have a maximum 7-day retention with automatic cleanup.
 
 ### Locked decisions
+**Q01 — Dedicated admin session persistence table.** The owner approved adding a dedicated `admin_sessions` table as the 12th application table. It stores durable server-side admin refresh-session state independently from file/download records. Store only a cryptographic hash/digest of the current refresh token, never the raw token. Support atomic refresh-token rotation, session-family reuse/replay detection, individual session revocation on logout, expiry, and cleanup. The exact final SQL columns, constraints, indexes, RLS policies, and transaction implementation remain part of the detailed schema review; the table decision itself is LOCKED. This explicitly supersedes the former 11-table-only constraint.
+
 **O-01 — Provider architecture: one Provider Bot identity + four concurrent download worker slots.** The system uses one actual Telegram Provider Bot identity for download-side file access. Four logical worker slots process up to four concurrent download jobs, subject to configured capacity limits and measured Render/Local Bot API performance. Worker slots share the same Provider Bot credentials and bot-specific file references; they are not four Telegram bot identities and do not require four copies of each file.
 
 The Provider Bot must be added to the private source channel with the required channel-admin status so it receives `channel_post` updates. It captures its own bot-specific `file_id` from each new channel post and stores that reference for download resolution. Bot1's `file_id` must never be substituted for the Provider Bot's `file_id`.
@@ -170,7 +172,7 @@ D-03 is fully locked. Telegram-original deletion permanently deletes its associa
 
 ## Remaining decision status
 
-All P-series standards P-01 through P-18 listed as APPROVED above are owner-approved. D-01 through D-09 are APPROVED. P-18/D-07 numeric concurrency ceilings remain intentionally benchmark-gated; the policy and control model are locked, not unmeasured capacity numbers. D-03's linked-object cascade is fully approved and LOCKED. D-05's hard file-payload cap is exactly 2,000,000,000 bytes (2000 decimal MB), not 2 GiB.
+All P-series standards P-01 through P-18 listed as APPROVED above are owner-approved. D-01 through D-09 are APPROVED. Q01 (dedicated `admin_sessions` table; 12-table inventory) is LOCKED. P-18/D-07 numeric concurrency ceilings remain intentionally benchmark-gated; the policy and control model are locked, not unmeasured capacity numbers. D-03's linked-object cascade is fully approved and LOCKED. D-05's hard file-payload cap is exactly 2,000,000,000 bytes (2000 decimal MB), not 2 GiB.
 
 ## Newly locked implementation contracts
 
@@ -179,7 +181,7 @@ All P-series standards P-01 through P-18 listed as APPROVED above are owner-appr
 - Admin login returns a short-lived signed access token (initial target 15 minutes) and a refresh token (initial target 7-day session family). Refresh tokens rotate on every successful refresh. Detect refresh-token reuse/replay and revoke the affected token family/session. Logout revokes the active refresh session. Lifetimes remain configurable.
 - Password verification remains server-side using Argon2id; D-01 remains in force: password changes only through Render environment configuration, with no in-app reset/change flow.
 - Persist refresh credentials only in Android Keystore-backed secure storage; keep access tokens in memory where practical. Clear session material on logout. Never store credentials in ordinary preferences or embed them in the APK.
-- Schema note: rotating refresh tokens require durable server-side session/revocation state. The currently approved baseline is exactly 11 application tables; do not silently add a twelfth table. Before implementation, represent session-family state within a reviewed extension of the approved schema or return with a specific schema-impact proposal for owner approval. This storage mapping is a remaining implementation detail, not a reversal of P-04 approval.
+- Schema decision (Q01 LOCKED): rotating refresh tokens use a dedicated `admin_sessions` table, making the application database inventory 12 tables. The table decision is approved; exact SQL columns, constraints, indexes, RLS policies, and atomic transaction details remain to be finalized in the detailed schema review.
 - Download tokens are high-entropy cryptographically random bearer secrets. Store only SHA-256(token), return the raw token once over HTTPS, and compare/consume atomically. This is not password hashing.
 
 ### P-11 to P-15, P-17 and P-18 — transfer/API/security
@@ -206,8 +208,8 @@ Only these five event names are approved: `token_created`, `download_completed`,
 - `download_interrupted`: transfer began but did not complete.
 Do not record `download_cancelled`. Canceling the confirmation dialog does not call the download endpoint; client-side cancellation telemetry is outside this approved server analytics contract. Keep the global seven-day maximum retention.
 
-### Locked 11-table database baseline
-The application database baseline is exactly these 11 tables: `files`, `qr_codes`, `provider_file_refs`, `download_link_cache`, `download_tokens`, `download_logs`, `upload_jobs`, `bot_updates`, `bot_dm_notices`, `admin_preferences`, and `system_health_logs`.
+### Locked 12-table database baseline
+The application database baseline is exactly these 12 tables: `files`, `qr_codes`, `provider_file_refs`, `download_link_cache`, `download_tokens`, `download_logs`, `upload_jobs`, `bot_updates`, `bot_dm_notices`, `admin_preferences`, `system_health_logs`, and `admin_sessions`.
 - Use UUID primary keys for internal entities, opaque unique `file_code`, BIGINT for byte sizes and Telegram numeric identifiers, explicit foreign keys, unique constraints, status/timestamp fields, and indexes for lookup/expiry/retention paths.
 - Keep bot-specific `file_id` only in `provider_file_refs`; one active Provider Bot reference per file under O-01.
 - Store QR object paths (not public URLs) in `qr_codes`; bucket remains private and QR images only.
