@@ -20,7 +20,7 @@ This is the target structure, not a claim that these components already exist.
 ## Platform deployment
 **GitHub:** single source monorepo, docs, Actions. main only; no branches/PRs.
 
-**Render:** backend and actual file upload/download handling; Telegram integration and Local Bot API deployment. Runtime secrets in Render environment. Design filesystem strategy explicitly.
+**Render:** one account/workspace with two separate services: Backend (Python + FastAPI) and Telegram Local Bot API. Both use ephemeral filesystems; no persistent disk and no shared filesystem. Runtime secrets in Render environment. An authenticated private streaming relay/interface is required because Local Bot API file paths are local to its own service.
 
 **Supabase:** existing project; PostgreSQL metadata/state; private qr-codes bucket for QR images only. Service-role key only on backend.
 
@@ -28,8 +28,8 @@ This is the target structure, not a claim that these components already exist.
 
 **Telegram:** one new private channel and configured bot identities. Only new files indexed.
 
-## Render filesystem decision
-Ephemeral storage can be lost on restart/redeploy, invalidating cached local paths. Persistent disk has single-instance/scaling/deployment trade-offs. Do not assume a persistent disk is automatically required or automatically safe. Test Local Bot API working state, file cleanup, stream access, concurrency, and restart recovery before selecting.
+## Locked Render filesystem decision
+Both separate Render services use ephemeral filesystems. No persistent disk and no shared filesystem. Local Bot API paths are local to its own service; Backend must use an authenticated private streaming relay/interface. Detect stale paths after restart/redeploy and re-resolve through Telegram. Test streaming, cleanup, concurrency, timeouts, and restart recovery.
 
 ## GitHub Actions — independent workflows
 | Workflow | Work |
