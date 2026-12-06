@@ -270,3 +270,17 @@ The owner approved **Option A — Signed Refresh Token + Session ID** for admin 
 - Do not persist previous refresh-token hashes in a separate history table. The signed `sid` identifies the session; the mismatch between a verified token's digest and the current stored digest detects reuse.
 - A replay-triggered family revocation may require the legitimate admin to log in again. This is an intentional security-versus-availability trade-off.
 - Q02 locks the architecture and security behavior, not the final SQL column definitions, signing algorithm/key-rotation parameters, or implementation. Those details require schema/security review and tests before production use.
+
+## Q03 — LOCKED: One active admin session per account
+
+The owner approved **Option B — Single Active Session**. Each admin account may have at most one active session across all devices. A successful login on a new device atomically revokes the previous active session and establishes the new session. The previous session's refresh token and access tokens must be rejected.
+
+- Enforce the one-active-session invariant server-side in the database transaction; do not rely on client-side logout or best-effort sequencing.
+- Concurrent login attempts for the same admin must serialize or use an equivalent database-enforced mechanism so they cannot leave multiple active sessions. The final successful transaction determines the sole active session.
+- Revoke the prior session before/atomically with establishing the new active session. If the transaction fails, do not report login success or leave an ambiguous partially replaced session.
+- Every authenticated request must reject access tokens belonging to revoked sessions. Validate the session state (or use an equivalent promptly consistent revocation mechanism); short access-token expiry alone is not sufficient for immediate revocation.
+- Refresh requests must reject revoked sessions, in addition to Q02 signature, digest, expiry, replay-detection and atomic-rotation checks.
+- Logout revokes the current session. Expired/revoked session cleanup remains required.
+- Record sanitized session replacement/revocation security events without logging raw access/refresh tokens.
+- Trade-off: logging in on another device immediately signs out the previous device. This is intentional; multi-device simultaneous sessions are not supported.
+- Q03 locks the single-session policy and behavior. Exact SQL constraints/indexes, transaction/locking strategy, and access-token revocation implementation remain subject to schema review and tests.
