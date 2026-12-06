@@ -42,7 +42,14 @@ Backend and Telegram Local Bot API run as separate processes in the same Render 
 | render-deploy.yml | Render service deployment |
 | website-deploy.yml | Vercel website deployment |
 
-Workflows should run independently and use path filters where appropriate. Debug APK workflow must not produce release APK or publish to Play Store. CI tests, artifact build, and deployment remain separate.
+Workflows should run independently and use path filters where appropriate. Render deployment is automatic from main after required CI checks pass, using Render's **After CI Checks Pass** mode. Vercel deployment is automatic after website CI passes. No separate manual production deployment approval gate is required. Debug APK workflow must not produce release APK or publish to Play Store. Debug APK artifact generation and Supabase production migrations remain separate from automatic service deployment.
+
+## Locked deployment trigger policy (Q10)
+- A push to `main` triggers the relevant CI workflows.
+- Render deploys automatically only after its required CI checks pass; configure Render's deploy mode to **After CI Checks Pass**.
+- Vercel deploys automatically after website CI passes.
+- No separate manual production deployment approval gate is part of the approved workflow.
+- Debug APK artifact generation remains independent. Supabase migration CI validates migrations but does not automatically apply production schema changes.
 
 ## Environment variable categories
 Document names and purpose with placeholders; never commit real values:
@@ -109,7 +116,7 @@ Owner manually tests Android installation/login/upload, Telegram channel registr
 
 - **2000 MB upload cap (D-05):** Enforce a fixed maximum uploaded file payload of exactly 2,000,000,000 bytes (2000 decimal MB; not 2 GiB / 2,147,483,648 bytes). Phase 03 and Phase 08 must test the full upload path and resource limits; the configured cap must not be represented as verified 2 GB capacity until those tests pass.
 - **GitHub Actions status (D-09):** Phase 07 must present live workflow status plus cached status records for the previous 7 days, with source/timestamp clarity and automatic expiry within the global 7-day retention.
-- **Duplicate uploads (D-02):** Upload registration must warn and reject duplicates without creating duplicate Telegram/file/QR records.
+- **Duplicate filenames (D-02/Q09):** Before any file bytes are transferred, check only the selected filename against registered filenames and active reservations. Show Verifying during this preflight. Reject a matching name before file transfer; atomically reserve a non-matching name before switching the app to Uploading. Finalize/release reservations safely. No content-hash duplicate detection or upload staging.
 - **Deletion (D-03):** QR-only deletion removes only its QR image and QR database row; it preserves the Telegram original and source file record. Telegram-original deletion removes the Telegram source, its associated QR image from private Supabase Storage, the QR database row, and all associated source database records. Implement coordinated, idempotent cleanup and safe retry handling for partial failures.
 
 
@@ -121,9 +128,11 @@ Owner manually tests Android installation/login/upload, Telegram channel registr
 - After exhaustion, surface a sanitized failed/unavailable state. No independent Provider Bot failover.
 - Verify provider file reference capture and retry/recovery with tests.
 
-### Phase 03 — Upload and duplicate verification
-- Compute server-verified SHA-256 content fingerprints incrementally; filename/size alone are not duplicate identity.
-- Reject duplicates before creating a second registered file/QR or retaining a duplicate Telegram source. Validate the chosen bounded ephemeral preflight/staging flow, cleanup, disk pressure and retry behavior.
+### Phase 03 — Upload and filename duplicate verification
+- Keep the selected file on-device while the app sends only its filename for preflight.
+- Show Verifying during the database check; reject a matching registered/active-reserved filename before transferring any file bytes.
+- Atomically reserve a non-matching filename before showing Uploading. Finalize the reservation on successful registration; release/expire it safely on failure or cancellation.
+- Do not hash file content or stage file bytes for duplicate detection. Test concurrent same-filename requests, reservation cleanup, retries and truthful UI state transitions.
 - Use bounded streaming/backpressure, never whole-file RAM buffering.
 - Enforce the exact 2,000,000,000-byte payload cap; do not claim tested 2 GB support until end-to-end evidence exists.
 
