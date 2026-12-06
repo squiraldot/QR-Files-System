@@ -26,8 +26,8 @@
 21. No permanent application-managed source file archive or Supabase source-file cache.
 22. Independent GitHub Actions for backend CI, website CI, Flutter CI, Debug APK, migration checks, Render deploy, Vercel deploy.
 23. Owner manually tests app, website, bots, and full workflow.
-24. Render topology: Backend and Telegram Local Bot API are separate services in one Render account/workspace.
-25. Both Render services use ephemeral filesystems; no shared filesystem and no persistent disk.
+24. Render topology: Backend and Telegram Local Bot API run in the same Render service/container.
+25. The shared Render service/container uses an ephemeral filesystem; Backend and Local Bot API can access the same service-local filesystem. No persistent disk.
 26. Backend framework: Python + FastAPI.
 27. QR Sharing framework: Next.js.
 28. Download method: HTTP GET.
@@ -94,12 +94,12 @@ AI must act as a careful maintainer, not an autonomous product manager that can 
 
 ## Locked implementation consequences
 
-### Separate Render services + ephemeral filesystems
-- Backend and Telegram Local Bot API are separate Render services in the same account/workspace.
-- Both use ephemeral filesystems. There is no shared filesystem and no persistent disk.
-- A Local Bot API `getFile` absolute path exists only inside the Local Bot API service. Backend cannot open that path directly.
-- Implementation must provide an authenticated private service-to-service streaming relay/interface. It must stream with bounded memory and backpressure, avoid permanent duplicate archives, and recover stale paths after restarts by re-resolving the Telegram file.
-- Validate connectivity, authentication, timeouts, concurrency, restart recovery, and large-file behavior. Do not claim end-to-end 2 GB support until tested.
+### Same Render service/container + ephemeral filesystem
+- Backend and Telegram Local Bot API run inside the same Render service/container, not as separate Render services.
+- Both processes use the same service-local ephemeral filesystem, so Backend can access Local Bot API file paths within that container.
+- No persistent disk. Files may disappear on service restart/redeploy; detect stale paths and re-resolve the Telegram file.
+- Run both processes under a reliable process supervisor/entrypoint. Define health checks for both processes, graceful shutdown, restart behavior, and port binding so one process failure is visible and handled.
+- Both processes share CPU, memory, disk, network, deploy, and restart lifecycle. Validate resource contention, concurrency, timeouts, streaming/backpressure, and large-file behavior. Do not claim end-to-end 2 GB support until tested.
 
 ### GET download token privacy
 - GET is locked. Tokens are sensitive bearer secrets: redact token path segments from app/proxy logs, use HTTPS, set `Referrer-Policy: no-referrer`, and preserve atomic one-time consumption and the 30-second expiry.
