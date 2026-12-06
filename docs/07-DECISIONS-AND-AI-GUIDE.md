@@ -137,7 +137,18 @@ The following proposed standards have been explicitly approved by the owner:
 | P-08 | APPROVED | Use a cryptographically random, opaque public file code; never sequential or derived from a database ID. |
 | P-09 | APPROVED | Generate QR images on the backend. |
 | P-10 | APPROVED | Store QR image objects in the private Supabase Storage bucket `qr-codes`. |
+| P-03 | APPROVED | Prefix application API routes with `/api/v1/`; future breaking contracts may use a new major API version. |
+| P-04 | APPROVED | Admin authentication uses short-lived signed access tokens plus rotating refresh tokens, server-side session-family/replay tracking and revocation. Initial target lifetimes: 15-minute access token and 7-day refresh-token family; keep configurable. |
+| P-05 | APPROVED | QR Admin stores refresh/session credentials in Android Keystore-backed secure storage; access token remains in memory where practical. Clear stored session on logout. |
+| P-06 | APPROVED | Store only SHA-256 digest of high-entropy random download tokens; never persist raw token. |
+| P-11 | APPROVED | Stream uploads/downloads in bounded chunks with backpressure; never buffer a complete source file in RAM. |
+| P-12 | APPROVED | Send downloads as attachments using a sanitized filename in Content-Disposition; prevent path/header injection. |
+| P-13 | APPROVED | JSON for control/metadata/errors; streamed binary or multipart bodies for file content; never base64-encode large files. |
+| P-14 | APPROVED | All Supabase schema changes use version-controlled SQL migrations; CI validates migrations and does not blindly mutate production. |
+| P-15 | APPROVED | Use authenticated Telegram webhooks and unique update_id idempotency; duplicate updates must not duplicate registration or side effects. |
 | P-16 | APPROVED | Provide separate liveness and readiness health checks. |
+| P-17 | APPROVED | Apply endpoint-specific rate limits with multiple signals and configurable policies; return controlled rate-limit responses. |
+| P-18 | APPROVED | Use configurable global active-stream, per-file and per-IP concurrency limits alongside the four logical Provider worker slots; exact numeric stream limits are set after deployment benchmarking. |
 
 Approval records the standards; it does not claim that the corresponding implementation or tests already exist. Other P-series proposals remain OPEN/PROPOSED unless separately approved.
 
@@ -150,10 +161,92 @@ Approval records the standards; it does not claim that the corresponding impleme
 | D-03 | APPROVED — FULLY LOCKED | Owner explicitly confirmed: provide separate admin actions for QR-only deletion and Telegram-original deletion. QR-only deletion permanently removes only the QR image and QR database record; the Telegram original and source file record remain. Telegram-original deletion permanently removes the Telegram source, its linked QR image from the private Supabase `qr-codes` bucket, the linked `qr_codes` database record, and all database records belonging to that source. No soft-deleted, disabled, tombstone, or orphaned QR record/image is retained. |
 | D-04 | APPROVED | When a visitor scans/opens a disabled QR code, QR Sharing displays the exact disabled-state message: “QR Code Disable”. |
 | D-05 | APPROVED | Set a fixed maximum file payload size of exactly 2,000,000,000 bytes (2000 MB using decimal units). This is not 2 GiB / 2,147,483,648 bytes. Enforce the same cap consistently; end-to-end support must still be proven by deployment tests before being advertised as reliable. |
+| D-06 | APPROVED | Provider Bot recovery uses bounded retries: maximum three attempts per job for transient failures, exponential backoff with jitter (initial schedule target 1s, 2s, 4s; configurable), no blind retry for permanent errors, and a visible failed/unavailable state after exhaustion. No independent bot failover. |
+| D-07 | APPROVED | Use configurable concurrency controls: four initial logical Provider worker slots plus separate global active-stream, per-file and per-IP limits, bounded waiting/queue behavior and controlled overload responses. Exact numeric active-stream limits are benchmark-gated, not guessed. |
+| D-08 | APPROVED | Track exactly these analytics events: `token_created`, `download_completed`, `download_failed`, `download_expired`, `download_interrupted`. Do not add `download_cancelled`; canceling confirmation does not call the download endpoint and is not a server-authoritative event. |
 | D-09 | APPROVED | Admin dashboard GitHub Actions status must show live status and cached records for the most recent 7 days. Historical cache must not exceed the existing 7-day retention ceiling. |
 
 D-03 is fully locked. Telegram-original deletion permanently deletes its associated QR image and QR database record as well as the source-related database records. No linked QR record/image is retained.
 
 ## Remaining decision status
 
-P-03 through P-06, P-11 through P-15, P-17 and P-18 remain unapproved unless another explicit owner decision exists. D-06, D-07 and D-08 remain OPEN. D-03's linked-object cascade is fully approved and LOCKED. D-05's hard file-payload cap is exactly 2,000,000,000 bytes (2000 decimal MB), not 2 GiB. Do not infer approval from a proposal appearing elsewhere in the documentation.
+All P-series standards P-01 through P-18 listed as APPROVED above are owner-approved. D-01 through D-09 are APPROVED. P-18/D-07 numeric concurrency ceilings remain intentionally benchmark-gated; the policy and control model are locked, not unmeasured capacity numbers. D-03's linked-object cascade is fully approved and LOCKED. D-05's hard file-payload cap is exactly 2,000,000,000 bytes (2000 decimal MB), not 2 GiB.
+
+## Newly locked implementation contracts
+
+### P-03 to P-06 — API, admin sessions and token storage
+- All application API routes use the `/api/v1/` prefix. Breaking API contracts require a deliberate new version; do not silently change existing v1 semantics.
+- Admin login returns a short-lived signed access token (initial target 15 minutes) and a refresh token (initial target 7-day session family). Refresh tokens rotate on every successful refresh. Detect refresh-token reuse/replay and revoke the affected token family/session. Logout revokes the active refresh session. Lifetimes remain configurable.
+- Password verification remains server-side using Argon2id; D-01 remains in force: password changes only through Render environment configuration, with no in-app reset/change flow.
+- Persist refresh credentials only in Android Keystore-backed secure storage; keep access tokens in memory where practical. Clear session material on logout. Never store credentials in ordinary preferences or embed them in the APK.
+- Schema note: rotating refresh tokens require durable server-side session/revocation state. The currently approved baseline is exactly 11 application tables; do not silently add a twelfth table. Before implementation, represent session-family state within a reviewed extension of the approved schema or return with a specific schema-impact proposal for owner approval. This storage mapping is a remaining implementation detail, not a reversal of P-04 approval.
+- Download tokens are high-entropy cryptographically random bearer secrets. Store only SHA-256(token), return the raw token once over HTTPS, and compare/consume atomically. This is not password hashing.
+
+### P-11 to P-15, P-17 and P-18 — transfer/API/security
+- File upload and download use bounded chunk streaming with backpressure. Never buffer the whole file in RAM or base64 JSON.
+- Download responses use attachment disposition and a sanitized filename. Strip path separators/control characters and prevent header injection while preserving a safe readable filename.
+- JSON carries control, metadata and structured errors; file bytes travel as streamed binary/multipart bodies.
+- Supabase schema changes are versioned SQL migrations. CI validates migration ordering/syntax and safe schema behavior; production migrations are reviewed/applied deliberately, not blindly by CI.
+- Telegram webhook requests must be authenticated with the configured secret. Persist unique `update_id` before side effects; processing must be idempotent and safely retryable.
+- Rate limits are endpoint-specific and configurable, using multiple signals where appropriate: strict login throttling, public metadata limits, stricter token-creation limits, and download/concurrency protection. Return controlled 429 responses and Retry-After where applicable. Do not treat IP alone as identity or authentication.
+- Concurrency policy separates four logical Telegram Provider worker slots from HTTP active streams. Enforce configurable global active-stream, per-file and per-IP limits, bounded queue/wait behavior and controlled 429/503 overload responses. Exact numeric stream ceilings must be established by measured Render/Local Bot API capacity tests; four Provider worker slots are not a four-stream or throughput guarantee.
+
+### D-06 and D-07 — recovery and concurrency
+- Retry only transient Provider/Telegram/network failures. Maximum three attempts per job; suggested initial exponential delays are 1s, 2s and 4s with jitter, configurable. Permanent conditions (for example deleted source message, invalid reference or revoked access) fail without blind retries.
+- After retry exhaustion, mark the job failed, expose a sanitized reason and component health state, and return a controlled unavailable/failure response. One Provider Bot outage affects all four worker slots; no independent bot failover.
+- Stale Local Bot API paths after restart/redeploy are re-resolved. Retry logic must be bounded and idempotent.
+- The four logical worker slots remain the initial target. Global/per-file/per-IP stream limits and bounded waiting are separate controls. Numeric limits are finalized only after resource and load testing on the selected Render plan.
+
+### D-08 — authoritative analytics events
+Only these five event names are approved: `token_created`, `download_completed`, `download_failed`, `download_expired`, `download_interrupted`.
+- `token_created`: fresh token successfully issued.
+- `download_completed`: full response stream completed successfully.
+- `download_failed`: a request/transfer failed for a recorded operational reason.
+- `download_expired`: an expired token was presented.
+- `download_interrupted`: transfer began but did not complete.
+Do not record `download_cancelled`. Canceling the confirmation dialog does not call the download endpoint; client-side cancellation telemetry is outside this approved server analytics contract. Keep the global seven-day maximum retention.
+
+### Locked 11-table database baseline
+The application database baseline is exactly these 11 tables: `files`, `qr_codes`, `provider_file_refs`, `download_link_cache`, `download_tokens`, `download_logs`, `upload_jobs`, `bot_updates`, `bot_dm_notices`, `admin_preferences`, and `system_health_logs`.
+- Use UUID primary keys for internal entities, opaque unique `file_code`, BIGINT for byte sizes and Telegram numeric identifiers, explicit foreign keys, unique constraints, status/timestamp fields, and indexes for lookup/expiry/retention paths.
+- Keep bot-specific `file_id` only in `provider_file_refs`; one active Provider Bot reference per file under O-01.
+- Store QR object paths (not public URLs) in `qr_codes`; bucket remains private and QR images only.
+- Store only token hashes in `download_tokens`; enforce unique hash and expiry/status indexes.
+- Keep visitor data minimal. All analytics/download/visitor records expire within seven days.
+- Enable RLS on all application tables; public browser access goes through narrow Render APIs. Supabase service-role key is Render-only.
+- Exact SQL definitions, deletion/FK actions and RLS policies must be reviewed in migrations before production; the approved table inventory and design principles are locked, not a claim migrations already exist.
+
+### D-02 — duplicate content fingerprint
+Use server-verified SHA-256 content fingerprinting, calculated incrementally during bounded streaming. Filename or size alone is never proof of duplicate content. A matching fingerprint causes a clear warning and rejection before creating a second registered file/QR record or retaining a duplicate Telegram source. The implementation must coordinate hashing and Telegram forwarding so a duplicate is not left as a second channel source; use bounded ephemeral staging/preflight or an equally safe verified flow, never full-file RAM buffering. Temporary staging is not a permanent source archive and must be cleaned safely; validate disk capacity and failure cleanup under large-file tests.
+
+### D-03 — coordinated deletion consistency
+Implement deletion as an idempotent, retry-safe orchestration across Telegram, private Supabase QR Storage and PostgreSQL. Require authorization and explicit confirmation. Do not remove the final source database records until external deletion steps have succeeded or are safely reconciled; on partial failure, keep the operation recoverable and prevent the public QR from issuing tokens. On successful completion, permanently remove the Telegram original, linked QR object, QR row and every source-related database record. No completed deletion may leave a tombstone, disabled QR record, orphaned image or source metadata. Retry/reconciliation must not repeat harmful side effects.
+
+### Token lifecycle
+- Create a fresh random token on every Get this File request; store only its SHA-256 digest and set expiry to creation time + 30 seconds.
+- Confirmation cancel does not call the download endpoint; token remains unused until expiry.
+- Before consuming the token, validate request, file availability and acquire/reserve required stream capacity. If capacity is unavailable, return controlled overload without consuming the token.
+- Atomically consume the token exactly once immediately before beginning the actual stream. Concurrent replays have one winner. Once consumed/streaming begins, interruption requires a new token; never permit resume/range reuse.
+- Do not log raw tokens; redact token URL path segments, use HTTPS and `Referrer-Policy: no-referrer`.
+
+### Temporary Local Bot API file lifecycle
+- Local Bot API may use its own temporary filesystem; this is unavoidable. Do not create a permanent app-managed source archive or Supabase source-file cache.
+- Track active reads/streams and never clean a file that an active stream is using.
+- Expired cache entries are references only; cache expiry does not delete physical files.
+- Re-resolve missing/unreadable paths after Render restart/redeploy. Use bounded cleanup for application-owned temporary staging files and report disk pressure; never assume ephemeral files persist.
+- Process restarts, graceful shutdown and cleanup must not silently corrupt active transfer state.
+
+### Health checks and operational status
+- P-16 liveness reports whether a process is alive; readiness reports whether it can safely serve its role.
+- Monitor backend and Local Bot API separately, plus Bot1, Provider Bot/channel ingestion, Supabase, Render, Vercel and GitHub Actions as applicable.
+- Show component-level status, last checked time and sanitized reason. Dependency failure must not be disguised as overall healthy. Never expose secrets, internal paths or raw stack traces.
+- Health checks must be cheap and bounded; distinguish missing configuration from temporary outage.
+
+### Seven-day retention
+- Use UTC timestamps for event/log retention.
+- Automatically delete analytics, visitor and download-log records at or before the seven-day retention boundary; monitor cleanup execution and surface failures.
+- Minimize visitor identifiers and IP collection. Never retain raw tokens, credentials or unnecessary personal data in logs.
+
+### Upload/download job states
+Use explicit, validated job states: `queued`, `processing`, `retrying`, `completed`, `failed`, and `cancelled` only where cancellation is genuinely supported (for example an upload job cancelled before irreversible Telegram posting). Keep download interruption as the approved `download_interrupted` analytics event, not an extra analytics event name. Store timestamps, attempt count and sanitized error code/reason; never expose internal stack traces or credentials.
+
