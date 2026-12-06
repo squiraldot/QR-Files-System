@@ -90,3 +90,11 @@ The fixed maximum uploaded file payload is exactly 2,000,000,000 bytes (2000 MB 
 - Permanent errors such as deleted source messages, invalid file references or revoked channel access fail without blind retries.
 - After retry exhaustion, expose a sanitized unavailable/failed state. The single Provider Bot outage affects all four worker slots; independent bot failover is not part of O-01.
 - Keep worker slots bounded and observable. Four Telegram retrieval workers are separate from HTTP active-stream limits.
+
+## Bot1 upload retry and duplicate-post protection — Q13 (LOCKED)
+
+- Before retrying a failed or uncertain upload, inspect/reconcile the private channel state using the upload job's durable correlation data and available Telegram update/message evidence.
+- If the original post succeeded but the acknowledgement was lost, complete registration from the reconciled post instead of posting the file again.
+- Retry only transient failures and allow at most three total attempts per upload job. Permanent failures stop without blind retries.
+- Keep upload-side Bot1 retry semantics separate from Provider Bot download-side D-06 retry behavior.
+- Reconciliation and retry handling must be idempotent; persist enough job/update/message correlation to survive process restarts. Do not assume a retry is safe merely because the client timed out.
