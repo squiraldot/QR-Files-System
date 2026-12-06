@@ -140,10 +140,10 @@ Supabase Authentication is the sole authentication provider for QR Admin. Do not
 - Logout calls Supabase Auth sign-out and clears local session material.
 - Render does not verify passwords, generate its own admin access/refresh tokens, rotate custom refresh tokens, or maintain custom admin session families. It must validate Supabase-issued access JWTs (signature/accepted algorithm, issuer, audience, expiry) and authorize only explicitly provisioned admin identities, for example by matching the JWT subject to a server-side admin UUID allowlist in Render environment configuration. The allowlist is authorization configuration, not a second authentication system.
 - Never trust user-editable `user_metadata` for admin authorization. If trusted JWT metadata is used instead of a server-side UUID allowlist, it must be maintained only through trusted admin/server-side operations (for example `app_metadata`) and token refresh behavior must be accounted for.
-- Supabase Auth owns refresh-token rotation, session lifecycle and its configured session policy. Do not recreate Q01/Q02/Q03 custom session tables, signed refresh-token logic, replay-detection logic, single-device enforcement, or a custom session table in the application schema.
+- Supabase Auth owns refresh-token rotation, session lifecycle and its configured session policy. Do not implement custom admin-session tables, custom signed refresh-token logic, replay detection, or single-device enforcement in the application.
 - Keep Supabase service-role/secret keys on Render only. QR Admin uses only the appropriate public/publishable Supabase key; a public key is not an authorization control.
 - Keep backend admin endpoints protected by verified Supabase identity plus explicit admin authorization. RLS must still be enabled and correctly scoped; authenticated status alone does not grant access to every row.
-- This replaces the former custom Render authentication design and supersedes Q01, Q02 and Q03. The earlier Q04 Option C selection is obsolete and is not an active decision under this architecture.
+- This replaces the former custom Render authentication design. No custom session policy is layered over Supabase Auth.
 
 ### File transfer, API formats and security
 - Upload/download use bounded chunk streaming with backpressure; never buffer full files in RAM.
