@@ -180,8 +180,13 @@ Backend and Telegram Local Bot API run as separate processes in one Render servi
 ### Admin credentials and provisioning — Supabase Auth
 Admin credentials are created and managed directly in the existing Supabase project's Authentication user management. Public signup is disabled. QR Admin has one Login page only; no signup, registration, password-reset or in-app password-change flow. Supabase Auth verifies credentials and owns session/refresh lifecycle. Render only validates Supabase-issued JWTs and checks the user identity against a server-side admin allowlist. Never commit credentials.
 
-### Duplicate upload rejection — D-02
-Before registering a new upload, compare it against the system's defined duplicate identity/fingerprint. If it is a duplicate, return a clear warning and reject it; do not create a second file row, QR row, or Telegram copy. The exact fingerprint strategy must be implemented safely and consistently; do not silently equate filename-only matches with identical content.
+### Filename preflight and duplicate rejection — D-02
+- QR Admin retains the selected file locally and sends only its filename to Render for preflight. No file bytes are transferred during verification.
+- Show **Verifying** while Render checks the filename against registered file records and active upload reservations. A matching filename is rejected with a clear duplicate-filename response; no file bytes are transferred and no second Telegram/file/QR record is created.
+- If no match exists, Render atomically reserves the filename before allowing upload. The check-and-reserve operation must be concurrency-safe (for example, a database transaction with a unique active-reservation constraint or equivalent serialization) so simultaneous same-name requests cannot both pass.
+- Only after successful reservation does the app show **Uploading** and begin file transfer. Render streams directly to Telegram through Bot1/Local Bot API; do not stage file bytes for duplicate checking or compute a content hash for this policy.
+- On success, finalize the reservation as the registered filename. On failed/cancelled uploads, release or expire it safely; stale reservations need bounded cleanup and observability.
+- Filename matching is intentionally not content identity: identical bytes with different filenames are not detected, while different bytes with a matching registered filename are rejected.
 
 ### Deletion contracts — D-03
 - QR-only deletion is a separate action: delete the QR image object from the private `qr-codes` bucket and delete its `qr_codes` database row. It must not delete the Telegram source message/file or the source `files` row.
@@ -218,9 +223,10 @@ Admin Status must combine live workflow status with cached status records for th
 - Use Supabase Auth's configured authentication rate limits for admin login. Configure Render endpoint-specific limits for public metadata, stricter token creation and download protections. Use multiple signals where appropriate; IP-only throttling is insufficient. Return controlled 429 responses and `Retry-After` when appropriate.
 - Four Provider worker slots are logical Telegram retrieval slots, not a global HTTP stream limit. Enforce separate configurable global active-stream, per-file and per-IP limits with bounded queue/wait behavior. Return controlled 429/503 responses when capacity is unavailable. Numeric stream ceilings are set only after Render load/resource tests.
 
-### Duplicate fingerprinting and deletion consistency
-- D-02 duplicate identity is server-verified SHA-256 of file content, calculated incrementally while streaming. Filename and size alone are insufficient.
-- Coordinate hash preflight with Telegram forwarding so duplicate content does not leave a second retained channel source or create duplicate file/QR rows. Any ephemeral staging is bounded by the configured upload cap, is not a permanent archive, and must be cleaned safely.
+### Filename reservation and deletion consistency
+- D-02 uses a filename-only preflight. The app sends no file bytes until Render has checked the filename and atomically reserved it. Do not calculate a SHA-256 content fingerprint, stage the selected file on Render, or claim content-level duplicate detection.
+- Enforce one active upload reservation per canonical filename and reject collisions with already registered filenames. The database operation must close the check-then-upload race. Exact filename canonicalization rules and SQL constraints must be documented in the strict schema review before migrations are applied.
+- Reservation lifecycle: create only after a successful no-match check; finalize on successful Telegram/file registration; release on terminal failure/cancellation; expire abandoned reservations safely. UI states must be truthful: Verifying during database preflight/reservation, Uploading only after file-byte transfer actually starts.
 - D-03 deletion is an idempotent orchestration across Telegram source deletion, private QR Storage object deletion and PostgreSQL cleanup. Require authorization and explicit confirmation. Recover partial failures; prevent public token creation while deletion is pending. On successful completion, remove all source-associated records and QR image/row; no tombstone or orphan remains.
 
 ### Token lifecycle and cache/filesystem cleanup
