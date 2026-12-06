@@ -13,7 +13,7 @@ Separate the control plane from the file data plane.
 Native Android app. Handles login UI, file selection, upload progress, catalog browsing, QR preview/download/share, analytics, status, settings, and dashboard preferences. It is an API client, not a privileged database client. Store session material using Android secure storage.
 
 ### Render backend
-Recommended baseline: Python FastAPI, still PROPOSED until confirmed. Backend owns:
+Locked framework: Python + FastAPI. Backend owns:
 - Admin authentication/authorization.
 - Public metadata and token APIs.
 - Streaming upload ingress.
@@ -26,7 +26,7 @@ Recommended baseline: Python FastAPI, still PROPOSED until confirmed. Backend ow
 - Analytics and health/readiness endpoints.
 
 ### Telegram Local Bot API Server
-Official TDLib Telegram Bot API server in local mode. Deploy with restricted networking and a deliberate working-directory/filesystem strategy. In local mode getFile returns a local absolute path. Backend must be able to safely access/stream the file.
+Official TDLib Telegram Bot API server in local mode. Deploy as a separate Render service in the same account/workspace as Backend. Its filesystem is ephemeral. In local mode `getFile` returns an absolute path local to this service only; it is not directly readable by Backend.
 
 ### Private Telegram channel
 One new private channel is the source file platform. Only new uploads are indexed. Backend stores chat/message identity and bot-specific references privately.
@@ -41,7 +41,7 @@ Hosts QR Sharing frontend only. Calls Render for safe public metadata and token 
 
 QR Admin (Flutter) --HTTPS/admin token--> Render Backend
 Render Backend --server credentials--> Supabase PostgreSQL and private Storage
-Render Backend --private service connection--> Telegram Local Bot API
+Render Backend --private control API--> Telegram Local Bot API; Local Bot API-side relay --authenticated private stream--> Render Backend
 Local Bot API <--> private Telegram channel
 QR visitor --> Vercel QR Sharing frontend --metadata/token API--> Render
 QR visitor browser --download URL--> Render streaming gateway
