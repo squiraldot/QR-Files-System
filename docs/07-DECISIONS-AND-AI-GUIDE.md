@@ -188,7 +188,7 @@ All P-series standards P-01 through P-18 listed as APPROVED above are owner-appr
 - JSON carries control, metadata and structured errors; file bytes travel as streamed binary/multipart bodies.
 - Supabase schema changes are versioned SQL migrations. CI validates migration ordering/syntax and safe schema behavior; production migrations are reviewed/applied deliberately, not blindly by CI.
 - Telegram webhook requests must be authenticated with the configured secret. Persist unique `update_id` before side effects; processing must be idempotent and safely retryable.
-- Rate limits are endpoint-specific and configurable, using multiple signals where appropriate: strict login throttling, public metadata limits, stricter token-creation limits, and download/concurrency protection. Return controlled 429 responses and Retry-After where applicable. Do not treat IP alone as identity or authentication.
+- Use Supabase Auth's configured rate limits for login. Render applies endpoint-specific limits to public metadata, stricter token creation, and download/concurrency protection using multiple signals where appropriate. Return controlled 429 responses and Retry-After where applicable. Do not treat IP alone as identity or authentication.
 - Concurrency policy separates four logical Telegram Provider worker slots from HTTP active streams. Enforce configurable global active-stream, per-file and per-IP limits, bounded queue/wait behavior and controlled 429/503 overload responses. Exact numeric stream ceilings must be established by measured Render/Local Bot API capacity tests; four Provider worker slots are not a four-stream or throughput guarantee.
 
 ### D-06 and D-07 — recovery and concurrency
