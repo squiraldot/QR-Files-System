@@ -247,3 +247,20 @@ The approved application baseline contains exactly 11 tables: `files`, `qr_codes
 - Use UUID internal primary keys, BIGINT byte sizes/Telegram identifiers, explicit foreign keys, uniqueness constraints and indexes for file lookup, token expiry, cache expiry, updates and retention.
 - RLS is enabled for application tables. Public clients access only narrow Render API endpoints. Supabase service-role key stays on Render.
 - Exact SQL columns, FK deletion actions, constraints and RLS policies must be finalized in reviewed migrations before production application; the approved inventory does not imply migrations are already implemented.
+
+## Additional locked data and security rules — Q11 to Q16
+
+### Canonical filename key
+Use Unicode NFC normalization and Unicode case-folding to derive the duplicate-comparison key. Preserve the exact original filename separately. Do not strip or collapse spaces, underscores, hyphens, punctuation, or other characters. Enforce uniqueness on the canonical key for registered files and active reservations, with transactional/atomic reservation acquisition. Exact SQL column names, indexes and lease cleanup implementation remain part of the strict schema review.
+
+### Renewable upload reservation
+Reservations have a 15-minute renewable lease. Active uploads refresh the lease through authenticated heartbeats. Expired reservations are eligible for cleanup only after checking/reconciling the associated upload job so an in-flight or already-posted upload is not incorrectly released.
+
+### All file types and safe delivery
+All file types are accepted within the 2,000,000,000-byte payload cap. Sanitize filenames and validate MIME/type metadata, but do not describe metadata validation as malware scanning. Deliver content as an attachment with safe Content-Type/Content-Disposition handling and prevent uploaded content from being executed by the QR Sharing origin.
+
+### Admin provisioning
+Manually create the account in Supabase Auth, keep public signup disabled, and add the user's Auth UUID to the Render allowlist. Revoke by removing the UUID from the allowlist immediately and disabling the Supabase Auth user. Never place credentials or service-role keys in the app/repository.
+
+### HMAC IP identifiers
+Analytics/download logs store an HMAC-derived IP identifier, not a raw IP address. Keep the HMAC key in Render-side secret configuration only. Request-time IP signals may be processed transiently for rate limiting, but raw IP values must not be persisted in analytics/download logs. Apply the maximum seven-day retention to the derived identifiers and associated records. HMAC identifiers are pseudonymous, not anonymous, and must not be used as authentication.
