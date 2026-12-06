@@ -199,7 +199,7 @@ Admin Status must combine live workflow status with cached status records for th
 - Admin authentication uses Argon2id password verification on Render, a signed access token (initial target 15 minutes) and a rotating refresh-token family (initial target 7 days). Lifetimes are configurable.
 - Rotate refresh tokens on every successful refresh; detect reuse/replay and revoke the affected session family. Logout revokes the active refresh session. No signup or password reset/change endpoint; D-01 environment-only password updates remain authoritative.
 - QR Admin stores refresh/session credentials in Android Keystore-backed secure storage; access tokens stay in memory where practical. Clear session credentials on logout.
-- Refresh-token rotation needs durable server-side session state. The approved baseline remains 11 tables; do not add a twelfth table without an explicit schema-impact approval. Resolve storage in a reviewed schema extension before implementing session rotation.
+- Q01 is LOCKED: use a dedicated `admin_sessions` table as the 12th application table for durable server-side refresh-session state. Store only the refresh-token digest, never the raw token. Support atomic rotation, replay/reuse detection, individual session revocation, expiry and cleanup. Exact SQL columns, constraints, indexes, RLS and transaction details remain subject to the detailed schema review.
 - Download tokens are high-entropy random secrets. Store only SHA-256(token), never the raw value.
 
 ### Streaming and HTTP responses
@@ -234,7 +234,7 @@ Only these server analytics event names are approved: `token_created`, `download
 - Minimize visitor identifiers and IP collection.
 
 ### Database inventory and access
-The approved application baseline contains exactly 11 tables: `files`, `qr_codes`, `provider_file_refs`, `download_link_cache`, `download_tokens`, `download_logs`, `upload_jobs`, `bot_updates`, `bot_dm_notices`, `admin_preferences`, and `system_health_logs`.
+The approved application baseline contains exactly 12 tables: `files`, `qr_codes`, `provider_file_refs`, `download_link_cache`, `download_tokens`, `download_logs`, `upload_jobs`, `bot_updates`, `bot_dm_notices`, `admin_preferences`, `system_health_logs`, and `admin_sessions`.
 - Use UUID internal primary keys, BIGINT byte sizes/Telegram identifiers, explicit foreign keys, uniqueness constraints and indexes for file lookup, token expiry, cache expiry, updates and retention.
 - RLS is enabled for application tables. Public clients access only narrow Render API endpoints. Supabase service-role key stays on Render.
 - Exact SQL columns, FK deletion actions, constraints and RLS policies must be finalized in reviewed migrations before production application; the approved inventory does not imply migrations are already implemented.
