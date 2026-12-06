@@ -12,7 +12,7 @@
 7. Official Telegram Local Bot API Server is required for intended large-file design.
 8. One new private Telegram channel; only new uploads indexed; no historical scan.
 9. Bot1 QR Files Uploader.
-10. Five bot names/roles are QR Files Uploader and Provider1–Provider4.
+10. Telegram bot identities: Bot1 QR Files Uploader and one QR Files Provider identity. Four concurrent download worker slots operate behind that single Provider Bot identity; Provider1–Provider4 are not four separate bot accounts.
 11. No normal Telegram DM service; /start gets at most one shared restricted notice per user across bots.
 12. Flutter native Android app, not WebView.
 13. Admin login only; no signup.
@@ -34,8 +34,14 @@
 29. Public URL: `https://qrsharing.com/f/{file_code}` using a cryptographically random opaque file code.
 30. Analytics, visitor, and download logs have a maximum 7-day retention with automatic cleanup.
 
-### Open decisions — never guess
-**O-01 Provider topology:** four separate provider bot identities versus one provider identity with four concurrent worker processes. Telegram file_id is bot-specific. Four identities require each bot to obtain its own file_id for every file, potentially causing extra Telegram copies/posts. One identity with multiple workers avoids that identity-level duplication. Owner must choose.
+### Locked decisions
+**O-01 — Provider architecture: one Provider Bot identity + four concurrent download worker slots.** The system uses one actual Telegram Provider Bot identity for download-side file access. Four logical worker slots process up to four concurrent download jobs, subject to configured capacity limits and measured Render/Local Bot API performance. Worker slots share the same Provider Bot credentials and bot-specific file references; they are not four Telegram bot identities and do not require four copies of each file.
+
+The Provider Bot must be added to the private source channel with the required channel-admin status so it receives `channel_post` updates. It captures its own bot-specific `file_id` from each new channel post and stores that reference for download resolution. Bot1's `file_id` must never be substituted for the Provider Bot's `file_id`.
+
+**O-01 accepted trade-off:** the four workers are not independent provider identities. If the single Provider Bot, its credentials, channel access, or its Local Bot API access becomes unavailable, all four worker slots are affected. Do not claim independent provider-bot failover. Worker-level retry and recovery remain required.
+
+Worker slots are a logical concurrency limit, not a requirement to launch four operating-system processes. Prefer an appropriate bounded asynchronous worker/task pool for streaming I/O unless measured implementation needs justify separate processes. The limit must be configurable and tested; four is the initial configured target, not a proven four-download capacity for every Render plan.
 
 ## Technical facts that cannot be wished away
 - Telegram file_id belongs to a specific bot identity; file_unique_id is not downloadable.
@@ -53,7 +59,7 @@ Any AI agent working on this repository must:
 4. Preserve locked requirements.
 5. Ask the owner about blocking OPEN decisions. Never silently decide.
 6. Stream large files with bounded memory/backpressure; never buffer full file in RAM.
-7. Never assume one bot's file_id works for another bot.
+7. Never assume one bot's file_id works for another bot; store and use the single Provider Bot identity's own file_id for download access.
 8. Create a new token on every Get this File; 30-second TTL; atomic one-time consumption.
 9. Keep 30-minute path cache separate from file-content storage.
 10. Reject Range/resume requests.
@@ -93,6 +99,15 @@ AI must act as a careful maintainer, not an autonomous product manager that can 
 
 
 ## Locked implementation consequences
+
+### Single Provider Bot + four concurrent worker slots
+- Use one actual Telegram Provider Bot identity for download-side access.
+- Add that bot to the private source channel with the required administrator status and subscribe to `channel_post` updates so it receives each new upload post.
+- Capture and store the Provider Bot's own bot-specific `file_id` for each file. Bot1's file_id and `file_unique_id` are not downloadable substitutes.
+- Run a bounded pool of four logical concurrent download worker slots. Slots share the same Provider Bot identity and file references; they do not create separate bot identities or duplicate channel posts per worker.
+- Treat four as an initial concurrency setting, not a throughput guarantee. Enforce a configurable cap and validate it against Render CPU/RAM/disk/network, Local Bot API behavior, streaming backpressure, and real large-file tests.
+- No independent provider-bot failover exists in this topology. A Provider Bot credential, channel-access, or API outage affects all worker slots. Implement health monitoring, bounded retries, and clear unavailable states.
+- Worker slots need not be four OS processes; use bounded asynchronous tasks/slots unless testing demonstrates a need for process isolation.
 
 ### Same Render service/container + ephemeral filesystem
 - Backend and Telegram Local Bot API run inside the same Render service/container, not as separate Render services.
