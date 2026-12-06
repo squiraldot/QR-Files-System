@@ -167,3 +167,26 @@ Reject Range requests consistently (for example 416 or documented 400). Do not a
 
 ## Locked same-container deployment
 Backend and Telegram Local Bot API run as separate processes in one Render service/container and share its ephemeral filesystem. Backend can directly access Local Bot API file paths within that container; no cross-service relay is required. No persistent disk. Supervise both processes, health-check each, and recover stale paths after restarts.
+
+
+## Approved operational behavior
+
+### Admin credential changes — D-01
+Admin credentials are managed only through Render environment variables. Password changes require updating the configured password-hash variable (and redeploy/restart as required by the runtime). There is no in-app password change or self-service reset endpoint. Never store plaintext passwords or commit credential values.
+
+### Duplicate upload rejection — D-02
+Before registering a new upload, compare it against the system's defined duplicate identity/fingerprint. If it is a duplicate, return a clear warning and reject it; do not create a second file row, QR row, or Telegram copy. The exact fingerprint strategy must be implemented safely and consistently; do not silently equate filename-only matches with identical content.
+
+### Deletion contracts — D-03
+- QR-only deletion is a separate action: delete the QR image object from the private `qr-codes` bucket and delete its `qr_codes` database row. It must not delete the Telegram source message/file or the source `files` row.
+- Telegram-original deletion is a separate action: delete the original Telegram channel message/file and remove database records corresponding to that deleted source. The fate of the linked QR image and `qr_codes` row is still OPEN: confirm whether to cascade-delete them or retain a disabled/unavailable QR record before implementing this action.
+- Both actions require authorization, explicit confirmation, idempotent cleanup, and safe handling of partial failures. Never leave untracked Storage objects or misleading active metadata.
+
+### Disabled QR — D-04
+The public QR Sharing page must show the exact state text “QR Code Disable” when the scanned QR is disabled. It must not offer token creation or download for that QR.
+
+### Upload size — D-05
+Configured maximum upload size is 2000 MB (decimal MB). Enforce it at the app/API boundary and in streaming validation. This setting alone does not establish reliable end-to-end 2 GB support; prove it through tests on the actual Render plan and Local Bot API deployment.
+
+### GitHub Actions status — D-09
+Admin Status must combine live workflow status with cached status records for the most recent 7 days. Clearly distinguish live results from cached historical records and their timestamps. Cached records must be automatically pruned within the global maximum 7-day retention.
