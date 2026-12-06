@@ -5,7 +5,7 @@
 QR-Files-System/
 - apps/qr-admin/ — Flutter native Android app.
 - apps/qr-sharing/ — public website frontend.
-- services/backend/ — API, auth, uploads, downloads, Telegram/provider modules.
+- services/backend/ — API, Supabase JWT verification/authorization, uploads, downloads, Telegram/provider modules.
 - services/telegram-local-api/ — Local Bot API deployment assets/config.
 - supabase/migrations/ — versioned SQL migrations.
 - supabase/functions/ — only if justified; core file streaming remains on Render.
@@ -22,7 +22,7 @@ This is the target structure, not a claim that these components already exist.
 
 **Render:** one service/container runs Backend (Python + FastAPI) and Telegram Local Bot API as separate processes. They share one ephemeral filesystem; no persistent disk. Runtime secrets in Render environment. Use reliable process supervision and health checks for both processes.
 
-**Supabase:** existing project; PostgreSQL metadata/state; private qr-codes bucket for QR images only. Service-role key only on backend.
+**Supabase:** existing project; Auth for QR Admin credentials and session lifecycle; PostgreSQL metadata/state; private qr-codes bucket for QR images only. Service-role key only on backend.
 
 **Vercel:** QR Sharing frontend only. It calls Render for metadata/token operations. Download goes directly to Render. No file-body proxy.
 
@@ -49,8 +49,8 @@ Document names and purpose with placeholders; never commit real values:
 - Supabase URL and service-role key.
 - Telegram bot tokens and private channel ID.
 - Local Bot API URL/auth/config/working directory.
-- Admin login ID and password hash.
-- JWT/session signing key.
+- Supabase project URL and public/publishable key for QR Admin.
+- Render-side admin UUID allowlist and JWT verification configuration (no admin password or custom token-signing secret).
 - Telegram webhook secret.
 - Allowed QR Sharing origin.
 - Rate-limit and concurrency settings.
