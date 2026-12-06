@@ -77,8 +77,6 @@ Prefix: /api/v1. HTTPS in deployment. JSON for control/metadata; stream file byt
 - GET /api/v1/download/{token}: Render gateway; atomically consume token, resolve the single Provider Bot identity's file reference and Local Bot API path within the same Render container, acquire one of four bounded worker slots, reject Range, stream bytes, and log the outcome. No cross-service relay. GET is locked; redact token path segments from logs and set `Referrer-Policy: no-referrer`.
 
 ### Admin (all require valid admin token)
-- POST /api/v1/admin/auth/login
-- POST /api/v1/admin/auth/logout
 - POST /api/v1/admin/uploads
 - GET /api/v1/admin/uploads/{job_id}
 - GET /api/v1/admin/files
@@ -89,7 +87,7 @@ Prefix: /api/v1. HTTPS in deployment. JSON for control/metadata; stream file byt
 - GET /api/v1/admin/status
 - GET/PATCH /api/v1/admin/settings
 
-No signup endpoint. Telegram webhook endpoints must verify authenticity and deduplicate updates. Health endpoints distinguish liveness from readiness and must not leak sensitive diagnostics.
+QR Admin authentication is performed directly against Supabase Auth; the Render API does not expose custom admin login/logout endpoints. No signup endpoint is provided. Telegram webhook endpoints must verify authenticity and deduplicate updates. Health endpoints distinguish liveness from readiness and must not leak sensitive diagnostics.
 
 ## Token correctness
 On every Get this File:
@@ -217,7 +215,7 @@ Admin Status must combine live workflow status with cached status records for th
 ### Webhooks, rate limits and concurrency
 - Authenticate Telegram webhook requests with the configured secret.
 - Persist unique Telegram `update_id` and make all update processing/side effects idempotent.
-- Configure endpoint-specific rate limits: strict admin login throttling, public metadata limits, stricter token-creation limits and download protections. Use multiple signals where appropriate; IP-only throttling is insufficient. Return controlled 429 responses and `Retry-After` when appropriate.
+- Use Supabase Auth's configured authentication rate limits for admin login. Configure Render endpoint-specific limits for public metadata, stricter token creation and download protections. Use multiple signals where appropriate; IP-only throttling is insufficient. Return controlled 429 responses and `Retry-After` when appropriate.
 - Four Provider worker slots are logical Telegram retrieval slots, not a global HTTP stream limit. Enforce separate configurable global active-stream, per-file and per-IP limits with bounded queue/wait behavior. Return controlled 429/503 responses when capacity is unavailable. Numeric stream ceilings are set only after Render load/resource tests.
 
 ### Duplicate fingerprinting and deletion consistency
