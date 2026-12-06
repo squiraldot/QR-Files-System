@@ -17,12 +17,10 @@ This is the binding baseline. If code or platform limitations conflict with it, 
 | Website | QR Sharing |
 | Android app | QR Admin |
 | Bot1 | QR Files Uploader |
-| Bot2 | QR Files Provider1 |
-| Bot3 | QR Files Provider2 |
-| Bot4 | QR Files Provider3 |
-| Bot5 | QR Files Provider4 |
+| Bot2 | QR Files Provider |
+| Worker slots | Download Worker 1–4 (logical concurrency slots, not Telegram bots) |
 
-The five names/roles are the current bot plan. Whether Provider1–Provider4 are four independent Telegram bot identities or four workers behind one provider identity is still OPEN.
+O-01 is LOCKED: one actual QR Files Provider Telegram bot identity serves download-side file access through four logical concurrent worker slots. Provider Worker 1–4 are not separate bot accounts or token identities.
 
 ## Platform responsibility
 | Platform | Responsibility | Prohibited responsibility |
@@ -40,7 +38,10 @@ The five names/roles are the current bot plan. Whether Provider1–Provider4 are
 - Create one new private Telegram channel.
 - Index only new files after activation; no historical scan/backfill.
 - Bot1 uploads files into the channel.
-- Provider bot/worker retrieves file bytes for Render streaming.
+- The single QR Files Provider bot is configured to receive `channel_post` updates from the private channel and stores its own bot-specific `file_id` for each file.
+- Four bounded concurrent worker slots use that one Provider Bot identity and its file references to retrieve file bytes for Render streaming.
+- A Provider Bot identity or channel-access outage affects all four slots; independent provider-bot failover is not included.
+- Four slots are an initial concurrency target, not a guaranteed throughput or 2 GB simultaneous-download commitment; validate against the selected Render plan and Local Bot API.
 - No normal bot DM functionality.
 - A /start in DM may produce one restricted-access notice per Telegram user across all bots, then ignore further DM messages.
 - Public delivery is through QR Sharing, not Telegram chat.
