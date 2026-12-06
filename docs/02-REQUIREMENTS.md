@@ -122,3 +122,51 @@ GET download tokens are sensitive bearer secrets. Redact token path segments fro
 - **Disabled QR (D-04):** When a disabled QR is opened, the public page displays “QR Code Disable”.
 - **Maximum upload size (D-05):** The fixed maximum uploaded file payload is exactly 2,000,000,000 bytes (2000 MB using decimal units; not 2 GiB / 2,147,483,648 bytes). Enforce this same cap consistently at the app/API boundary and during streaming validation. HTTP multipart/request framing overhead is separate from the file-payload limit. This configured cap is not proof of end-to-end performance. Do not advertise reliable 2 GB support until the full Render + Local Bot API upload path passes representative tests.
 - **GitHub Actions status (D-09):** Admin Status must show live workflow status and cached status records covering the most recent 7 days. Retention must not exceed the global 7-day ceiling.
+
+
+## Additional owner-approved locked standards and policies
+
+### API, admin authentication and Android session
+- Prefix all application API routes with `/api/v1/`.
+- Admin login uses Argon2id password verification and returns a signed short-lived access token (initial target 15 minutes) plus rotating refresh token (initial target 7-day family); both lifetimes configurable.
+- Rotate refresh token on each successful refresh, detect replay/reuse, revoke the affected session family, and revoke the active session on logout.
+- QR Admin stores refresh/session credentials in Android Keystore-backed secure storage; access token remains in memory where practical. Logout clears local credentials.
+- D-01 remains authoritative: password changes only through Render environment variables; no in-app password change or self-service reset.
+- Durable refresh-session state must be represented in a reviewed schema mapping. Do not silently expand the approved 11-table inventory; seek explicit approval if an additional table is required.
+
+### File transfer, API formats and security
+- Upload/download use bounded chunk streaming with backpressure; never buffer full files in RAM.
+- JSON carries metadata/control/errors; file bytes use streamed binary/multipart bodies, never base64 for large files.
+- Downloads use attachment disposition with a sanitized filename; prevent path/header injection.
+- Authenticate Telegram webhooks and deduplicate by unique `update_id`; processing must be idempotent.
+- Endpoint-specific rate limits use multiple signals where appropriate. Login is strict, token creation is stricter than metadata, and downloads have concurrency protections. Return controlled 429/503 responses; expose `Retry-After` where applicable.
+- Four Telegram worker slots are separate from HTTP stream concurrency. Apply configurable global active-stream, per-file and per-IP caps with bounded waiting. Numeric stream limits are benchmark-gated.
+
+### Provider recovery and concurrency
+- Retry transient Provider Bot/network failures up to three attempts per job, with configurable exponential backoff and jitter (initial schedule target 1s, 2s, 4s).
+- Do not retry permanent failures blindly. After exhaustion, mark failed with sanitized reason and surface Provider Bot unavailable state. No independent bot failover.
+- Four logical worker slots remain the initial target. HTTP active-stream/per-file/per-IP limits are separately configurable and finalized by Render load tests.
+
+### Analytics
+The only approved analytics events are `token_created`, `download_completed`, `download_failed`, `download_expired`, and `download_interrupted`. Do not add a `download_cancelled` event: canceling confirmation does not call the download endpoint.
+
+### Approved 11-table database inventory
+The baseline is exactly: `files`, `qr_codes`, `provider_file_refs`, `download_link_cache`, `download_tokens`, `download_logs`, `upload_jobs`, `bot_updates`, `bot_dm_notices`, `admin_preferences`, and `system_health_logs`.
+- Use UUID internal IDs, BIGINT byte sizes and Telegram numeric identifiers, explicit foreign keys, unique constraints and appropriate lookup/expiry/time indexes.
+- Keep provider-specific Telegram `file_id` in `provider_file_refs`; QR object paths in private Storage metadata; token SHA-256 digests only.
+- Enable RLS; public clients must use narrow Render endpoints; service-role key remains Render-only.
+- Exact SQL definitions and deletion actions are finalized in reviewed migrations before production; approval of the inventory is not proof that migrations exist.
+
+### Duplicate content and deletion consistency
+- D-02 duplicate detection uses server-verified incremental SHA-256 content fingerprinting; filename/size alone are insufficient. Duplicate content is warned/rejected before a second retained Telegram source or duplicate file/QR registration. Use bounded ephemeral preflight/staging or an equally safe flow; no full-file RAM buffering or permanent source archive.
+- D-03 deletion uses idempotent retry-safe orchestration across Telegram, private QR Storage and PostgreSQL. Require admin authorization/confirmation, block public token creation while deletion is pending, recover partial failures, and remove all source-associated rows and QR image/row on successful completion. No completed deletion leaves tombstones/orphans.
+
+### Token lifecycle and temporary filesystem
+- Before consuming a token, validate file availability and reserve stream capacity. Capacity rejection does not consume the token.
+- Atomically consume once immediately before streaming. Cancelled confirmation does not call download endpoint; expiry continues. Once consumed, interruption requires a new token; reject Range.
+- Track active Local Bot API reads; never clean active-stream files. Cache expiry does not delete physical files. Re-resolve stale paths after restart/redeploy. Clean application-owned temporary staging safely; no permanent archive.
+
+### Health, retention and job states
+- Separate liveness and readiness checks. Monitor backend, Local Bot API, bots/channel ingestion, Supabase, Render, Vercel and GitHub Actions as applicable; show component status, timestamp and sanitized reason.
+- Use UTC timestamps and automatically delete analytics, visitor and download logs at the seven-day boundary. Monitor cleanup and surface failures; minimize visitor data.
+- Validated job states: `queued`, `processing`, `retrying`, `completed`, `failed`, and `cancelled` only where cancellation is supported. Download interruption is the `download_interrupted` event, not a new event name. Store sanitized error code/reason and attempt metadata.
