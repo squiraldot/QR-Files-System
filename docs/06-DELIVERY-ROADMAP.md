@@ -164,3 +164,18 @@ Owner manually tests Android installation/login/upload, Telegram channel registr
 - Review all foreign keys, uniqueness, indexes and RLS policies before applying migrations.
 - Resolve refresh-token session persistence without silently changing the approved table count; request owner approval if schema expansion is required.
 - Owner manually verifies real Android, website, Telegram and end-to-end workflows. Documentation approval does not equal implementation, tests, deployment or 2 GB capability.
+
+## Locked acceptance and Debug APK distribution — Q17–Q18
+
+### Debug APK
+The Debug APK workflow publishes a GitHub Actions artifact for manual owner download. It does not publish a GitHub Release automatically. Artifact generation remains separate from production deployment and production Supabase migrations.
+
+### Required acceptance evidence
+A phase or production-readiness claim requires:
+- Relevant automated CI checks passing.
+- Owner manual smoke tests for QR Admin, QR Sharing and the Telegram upload/download path.
+- A completed end-to-end checklist covering upload preflight, reservation, Telegram registration, QR generation, public token issuance, confirmation, download and analytics.
+- Failure/recovery tests, including uncertain Bot1 upload acknowledgement, reservation expiry/recovery, stale Telegram paths and interrupted downloads.
+- Security checks covering Supabase JWT verification and admin allowlisting, webhook authentication/idempotency, token handling, safe file headers, rate limits, deletion recovery and log privacy.
+
+Q18 Option B was selected. Representative large-file and concurrency load tests are not a mandatory acceptance gate under this decision, although they may be run as additional validation. The configured 2,000,000,000-byte maximum must not be presented as proven end-to-end 2 GB reliability, and concurrency ceilings remain benchmark-gated until measured.
