@@ -4,12 +4,10 @@
 | Slot | Name | Planned role |
 |---|---|---|
 | Bot1 | QR Files Uploader | Upload files into private channel |
-| Bot2 | QR Files Provider1 | Provider role |
-| Bot3 | QR Files Provider2 | Provider role |
-| Bot4 | QR Files Provider3 | Provider role |
-| Bot5 | QR Files Provider4 | Provider role |
+| Bot2 | QR Files Provider | Single download-side Provider Bot identity |
+| — | Download Worker 1–4 | Four logical concurrent worker slots; not Telegram bot identities |
 
-Names and four provider roles are the current plan. Provider identity topology is OPEN. Do not silently turn four bot identities into one or vice versa.
+O-01 is LOCKED: there is one actual QR Files Provider bot identity and four logical concurrent download worker slots. Provider Worker 1–4 are not Telegram bots and do not have separate bot tokens or separate `file_id` namespaces.
 
 ## Official Local Bot API
 Project: https://github.com/tdlib/telegram-bot-api
@@ -26,18 +24,22 @@ The 2000 MB API capability is not proof of a reliable 2 GB end-to-end Render tra
 ## Bot-specific file identity — critical
 Telegram file_id is unique to an individual bot. Bot1's file_id cannot simply be used by Bot2–Bot5. file_unique_id may identify the same file across bots but cannot be used to download/reuse the file.
 
-If four provider bot identities are used, each identity needs its own valid file_id for every file it may serve. This may require additional Telegram sends/copies and increase storage and upload operations. Keep provider-specific references separate in database. Never store Bot1's file_id as if all provider bots can use it.
+The selected design uses one Provider Bot identity. That bot must receive each new source-channel post (configure it with the required channel-admin status and subscribe to `channel_post` updates) and capture the `file_id` contained in the update. Store this Provider Bot-specific reference. Bot1's `file_id` and `file_unique_id` are not substitutes for the Provider Bot's downloadable `file_id`.
 
-## Provider topology — OPEN decision
-Option A: Four actual provider bot identities. Each has its own Telegram identity and needs a valid per-file reference. Additional channel copies/sends may be necessary. More identity isolation, but increased provisioning/storage/transfer complexity.
-
-Option B: One provider bot identity with four concurrent worker slots/processes. All workers share the same bot identity and its valid file_id. This can provide concurrent processing without duplicating Telegram copies solely for each worker. Worker concurrency and bot identity are separate concepts.
-
-Phase 2 must not finalize provider provisioning until the owner chooses. Scheduler can only select a provider identity that has a valid file reference for the requested file.
+## Locked Provider architecture — O-01
+- Use one actual Telegram Provider Bot identity for download-side access.
+- Use four logical concurrent download worker slots behind that identity. The slots share one bot token/identity and the same per-file Provider Bot `file_id`; they are not four separate Telegram bots.
+- Do not duplicate Telegram channel posts or source files merely to create one reference per worker.
+- Add the Provider Bot to the private source channel with the required administrator status and configure `channel_post` updates. Verify this behavior with an integration test before relying on it in production.
+- On each new Bot1 upload/channel post, capture the Provider Bot's own `file_id` and store it as the download reference. Keep Bot1's file ID distinct.
+- Use a bounded, configurable worker pool. Four is the initial concurrency target, not a promise of four large simultaneous downloads or 4x throughput.
+- A failure of the single Provider Bot identity, credentials, channel access, or its API connectivity affects all four slots. There is no independent provider-bot failover in this architecture.
+- Worker-level retries, backpressure, per-process health visibility, and explicit concurrency/resource limits are required. Worker slots may be asynchronous tasks rather than four OS processes; decide implementation details based on measured behavior.
 
 ## Channel and indexing
 - Create one new private Telegram channel.
 - Bot1 has permission to post.
+- The single QR Files Provider bot must be added to the channel with the administrator status required to receive `channel_post` updates; grant only the minimum rights needed and do not grant posting rights unless implementation actually requires them.
 - Backend receives channel updates using a secure webhook or deliberately selected polling model.
 - Only newly uploaded files after activation are indexed.
 - No historical scan, backfill, or importer.
@@ -62,7 +64,7 @@ Phase 2 must not finalize provider provisioning until the owner chooses. Schedul
 - Record safe errors and retry state.
 
 ## Health
-Track configured/missing credentials, connectivity, last successful API call, webhook/polling state, active jobs, success/failure, last error time, and sanitized error summary. Never display bot tokens.
+Track Bot1 and the single Provider Bot separately: configured/missing credentials, connectivity, last successful API call, channel-update ingestion, active worker slots (0–4), queue depth, success/failure, last error time, and sanitized error summary. Never display bot tokens.
 
 
 ## Locked Local Bot API deployment boundary
