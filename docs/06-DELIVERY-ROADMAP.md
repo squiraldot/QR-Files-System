@@ -20,7 +20,7 @@ This is the target structure, not a claim that these components already exist.
 ## Platform deployment
 **GitHub:** single source monorepo, docs, Actions. main only; no branches/PRs.
 
-**Render:** one account/workspace with two separate services: Backend (Python + FastAPI) and Telegram Local Bot API. Both use ephemeral filesystems; no persistent disk and no shared filesystem. Runtime secrets in Render environment. An authenticated private streaming relay/interface is required because Local Bot API file paths are local to its own service.
+**Render:** one service/container runs Backend (Python + FastAPI) and Telegram Local Bot API as separate processes. They share one ephemeral filesystem; no persistent disk. Runtime secrets in Render environment. Use reliable process supervision and health checks for both processes.
 
 **Supabase:** existing project; PostgreSQL metadata/state; private qr-codes bucket for QR images only. Service-role key only on backend.
 
@@ -28,8 +28,8 @@ This is the target structure, not a claim that these components already exist.
 
 **Telegram:** one new private channel and configured bot identities. Only new files indexed.
 
-## Locked Render filesystem decision
-Both separate Render services use ephemeral filesystems. No persistent disk and no shared filesystem. Local Bot API paths are local to its own service; Backend must use an authenticated private streaming relay/interface. Detect stale paths after restart/redeploy and re-resolve through Telegram. Test streaming, cleanup, concurrency, timeouts, and restart recovery.
+## Locked Render service and filesystem decision
+Backend and Telegram Local Bot API run as separate processes in the same Render service/container and share its ephemeral filesystem. No persistent disk. Backend can directly access Local Bot API file paths within the container; no cross-service relay is required. Supervise both processes, expose health checks for both, handle graceful shutdown, and test resource contention, streaming, concurrency, timeouts, and restart recovery. Re-resolve stale paths after restart/redeploy.
 
 ## GitHub Actions — independent workflows
 | Workflow | Work |
