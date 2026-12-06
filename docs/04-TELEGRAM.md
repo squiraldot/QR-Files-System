@@ -77,3 +77,7 @@ Track Bot1 and the single Provider Bot separately: configured/missing credential
 
 ## Locked same-container deployment
 Backend and Telegram Local Bot API run as separate processes in the same Render service/container. They share the service-local ephemeral filesystem, so Backend can directly access Local Bot API file paths. No persistent disk and no cross-service relay. Use process supervision, per-process health checks, graceful shutdown, and bounded resource/concurrency settings; re-resolve paths after restarts.
+
+
+## Approved upload size — D-05
+The product-configured maximum upload size is 2000 MB (decimal MB). Telegram Local Bot API's documented 2000 MB capability is one prerequisite only; the complete Android → Render → Local Bot API → Telegram path must be tested under the selected Render plan before reliable 2 GB support is claimed.
