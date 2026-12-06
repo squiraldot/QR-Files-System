@@ -20,7 +20,7 @@ Locked framework: Python + FastAPI. Backend owns:
 - Telegram Bot API and Local Bot API integration.
 - Channel update processing/idempotency.
 - File metadata and QR registration.
-- Provider selection and stream orchestration.
+- Single Provider Bot file-reference resolution and four-slot concurrent download orchestration.
 - Atomic token consumption.
 - Non-resumable download streaming.
 - Analytics and health/readiness endpoints.
@@ -42,6 +42,8 @@ Hosts QR Sharing frontend only. Calls Render for safe public metadata and token 
 QR Admin (Flutter) --HTTPS/admin token--> Render Backend
 Render Backend --server credentials--> Supabase PostgreSQL and private Storage
 Render service/container: Backend process <--> Local Bot API process (shared ephemeral filesystem; local authenticated/control interface)
+Bot1 QR Files Uploader --> private Telegram channel <-- single QR Files Provider Bot (`channel_post` updates)
+Render Backend: four bounded concurrent download worker slots share the single Provider Bot identity and its per-file references
 Local Bot API <--> private Telegram channel
 QR visitor --> Vercel QR Sharing frontend --metadata/token API--> Render
 QR visitor browser --download URL--> Render streaming gateway
@@ -65,7 +67,7 @@ QR visitor browser --download URL--> Render streaming gateway
 5. Website presents Download action and warning.
 6. Confirmation calls Render download endpoint.
 7. Backend atomically consumes token.
-8. Backend resolves a valid provider-specific file reference and Local Bot API path.
+8. Backend resolves the single Provider Bot identity's own file reference and Local Bot API path, then assigns the job to an available worker slot (maximum four concurrent slots).
 9. Backend streams chunks with backpressure.
 10. Range requests are rejected and outcome is logged.
 
@@ -84,7 +86,9 @@ Never send bot tokens, Supabase service-role key, admin password/hash, local fil
 - Local paths depend on Local Bot API filesystem state.
 - Render ephemeral filesystem may lose files after restart/redeploy.
 - Persistent disk has single-instance/scaling/deploy trade-offs; do not add one without proof that it is needed.
-- Multiple workers are not the same as multiple bot identities.
+- Four logical worker slots share one Provider Bot identity; they are not four independent bot identities.
+- The single Provider Bot identity is a shared dependency: its outage or loss of channel access affects all four worker slots.
+- Four slots are a concurrency target, not a throughput guarantee; enforce a configurable cap and validate resource contention.
 - Large files require streaming, bounded memory, backpressure, concurrency limits, timeout validation, and disk monitoring.
 - Do not claim 2 GB support end-to-end until tested on selected Render plan.
 
@@ -97,6 +101,9 @@ Never send bot tokens, Supabase service-role key, admin password/hash, local fil
 - Public QR URL: `https://qrsharing.com/f/{file_code}`. `file_code` is cryptographically random and opaque, never sequential.
 - Download gateway uses HTTP GET. Token path segments must be redacted from logs; set `Referrer-Policy: no-referrer`.
 - Analytics, visitor, and download logs have a maximum 7-day retention with automatic cleanup.
+
+## Locked Provider architecture — O-01
+Use one actual QR Files Provider bot identity with four logical concurrent download worker slots. The Provider Bot must receive each new source-channel post through `channel_post` updates and capture its own bot-specific `file_id`; Bot1's `file_id` is not interchangeable. Workers share the Provider Bot identity and references, so no per-worker Telegram copies are needed. The worker pool is bounded at four initially and must be configurable and load-tested. A Provider Bot identity or channel-access outage affects every worker; independent bot failover is not part of this design. Worker slots may be async tasks rather than separate OS processes.
 
 ## Same-container process and file-access contract
 Local Bot API `getFile` returns a path on its service-local filesystem. Because Backend and Local Bot API run in the same Render container, Backend may access that path directly within the shared ephemeral filesystem; a cross-service streaming relay is not required. Keep the Local Bot API control interface restricted to the container. Run both processes under reliable supervision with separate health checks, graceful shutdown, bounded resource usage, and clear failure handling. Ephemeral paths may disappear on restart/redeploy and must be re-resolved.
