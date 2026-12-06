@@ -252,3 +252,21 @@ Implement deletion as an idempotent, retry-safe orchestration across Telegram, p
 ### Upload/download job states
 Use explicit, validated job states: `queued`, `processing`, `retrying`, `completed`, `failed`, and `cancelled` only where cancellation is genuinely supported (for example an upload job cancelled before irreversible Telegram posting). Keep download interruption as the approved `download_interrupted` analytics event, not an extra analytics event name. Store timestamps, attempt count and sanitized error code/reason; never expose internal stack traces or credentials.
 
+## Q02 — LOCKED: Signed refresh token with session ID
+
+The owner approved **Option A — Signed Refresh Token + Session ID** for admin refresh-token reuse detection. This decision builds on Q01's dedicated `admin_sessions` table and does not add a token-history table; the approved application database inventory remains exactly 12 tables.
+
+- Each refresh token is digitally signed and carries a high-entropy session identifier (`sid`) and a unique token identifier (`jti`), alongside issue/expiry claims.
+- `admin_sessions` stores only the SHA-256 digest of the current complete refresh token, never the raw token. It stores the session-family state addressed by `sid`.
+- On refresh, verify the token's signature and allowed signing algorithm before trusting any claim, then validate expiry and session state. Compare the presented token digest with the current stored digest.
+- If a correctly signed, unexpired token identifies an existing session but its digest is no longer current, treat it as reuse/replay and revoke that affected session family.
+- **Security requirements (all mandatory):**
+  1. **Signature verification first:** Never trust or act on a `sid` from an invalidly signed token. A forged token must not be able to revoke another admin's session.
+  2. **Atomic rotation:** Only one concurrent refresh request may successfully rotate a session. Use a database transaction or conditional update so the current digest is replaced atomically and competing requests cannot both succeed.
+  3. **Signing-key protection:** Keep signing secrets only in Render environment configuration. Define signing-key rotation and validation of tokens signed by currently accepted keys.
+  4. **High-entropy session ID:** Generate `sid` cryptographically randomly; do not use sequential or guessable identifiers.
+  5. **Replay response:** A validly signed, previously rotated token that still identifies the session must trigger revocation of the affected session family and a security event log.
+  6. **Expired tokens:** Reject expired tokens for refresh. Expiry alone must not be treated as proof of replay or trigger automatic replay-based revocation.
+- Do not persist previous refresh-token hashes in a separate history table. The signed `sid` identifies the session; the mismatch between a verified token's digest and the current stored digest detects reuse.
+- A replay-triggered family revocation may require the legitimate admin to log in again. This is an intentional security-versus-availability trade-off.
+- Q02 locks the architecture and security behavior, not the final SQL column definitions, signing algorithm/key-rotation parameters, or implementation. Those details require schema/security review and tests before production use.
