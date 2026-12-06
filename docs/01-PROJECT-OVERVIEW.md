@@ -20,7 +20,7 @@ Scans a QR code; views public file metadata; requests a temporary download token
 Bot1, named QR Files Uploader, posts files into the private channel.
 
 ### Telegram provider
-Provider bot identity/worker(s) resolve Telegram file references and provide the source stream to the Render gateway. Exact identity topology is OPEN; see 07-DECISIONS.
+One QR Files Provider Bot identity resolves Telegram file references for four logical concurrent worker slots and provides the source stream to the Render gateway. The slots share one bot identity and do not represent separate Telegram bots.
 
 ### Backend
 Validates Supabase-issued access JWTs and authorizes provisioned admin identities, validates requests, coordinates Telegram and Supabase, creates QR records and download tokens, streams file data, records analytics, and exposes health information.
@@ -60,7 +60,7 @@ Supabase Authentication is the sole authentication provider for QR Admin. Do not
 - Use the official Supabase Flutter Auth client. Persist its session securely using Android Keystore-backed secure storage (a secure storage adapter); never persist the password or put session secrets in ordinary preferences.
 - Logout calls Supabase Auth sign-out and clears local session material.
 - Render does not verify passwords, generate its own admin access/refresh tokens, rotate custom refresh tokens, or maintain custom admin session families. It must verify Supabase-issued access JWTs using the project's asymmetric signing keys through Supabase JWKS, including signature, accepted algorithm, issuer, audience and expiry. It authorizes only explicitly provisioned admin identities by matching the JWT subject UUID to a server-side Render environment allowlist. The allowlist is authorization configuration, not a second authentication system.
-- Never trust user-editable `user_metadata` for admin authorization. If trusted JWT metadata is used instead of a server-side UUID allowlist, it must be maintained only through trusted admin/server-side operations (for example `app_metadata`) and token refresh behavior must be accounted for.
+- Never trust user-editable `user_metadata` for admin authorization. The approved authorization source is exclusively the server-side Render environment allowlist of provisioned Supabase Auth user UUIDs; do not substitute JWT metadata claims.
 - Supabase Auth owns refresh-token rotation and session lifecycle. Use the project's default Supabase session policy: do not add custom session tables, custom signed refresh-token logic, replay detection, inactivity/max-lifetime overrides, or single-device enforcement in the application. Multiple sessions/devices remain governed by Supabase defaults.
 - Keep Supabase service-role/secret keys on Render only. QR Admin uses only the appropriate public/publishable Supabase key; a public key is not an authorization control. Database access is backend-only: the app must not directly read/write application tables; Render performs verified-admin authorization and database operations. Keep RLS enabled and correctly scoped.
 - Keep backend admin endpoints protected by verified Supabase identity plus explicit admin authorization. RLS must still be enabled and correctly scoped; authenticated status alone does not grant access to every row.
