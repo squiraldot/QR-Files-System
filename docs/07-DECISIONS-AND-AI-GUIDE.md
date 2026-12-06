@@ -123,3 +123,37 @@ AI must act as a careful maintainer, not an autonomous product manager that can 
 - Analytics, visitor telemetry, and download event logs must not be retained beyond 7 days.
 - Automated cleanup must delete records once they reach 7 days; cleanup must be reliable and observable.
 - Minimize visitor identifiers and IP collection; never log raw tokens or secrets.
+
+
+## Approved technical standards
+
+The following proposed standards have been explicitly approved by the owner:
+
+| ID | Status | Approved standard |
+|---|---|---|
+| P-01 | APPROVED | Backend framework: Python + FastAPI. |
+| P-02 | APPROVED | QR Sharing frontend: Next.js. |
+| P-07 | APPROVED | Generate download tokens using a cryptographically secure random source. |
+| P-08 | APPROVED | Use a cryptographically random, opaque public file code; never sequential or derived from a database ID. |
+| P-09 | APPROVED | Generate QR images on the backend. |
+| P-10 | APPROVED | Store QR image objects in the private Supabase Storage bucket `qr-codes`. |
+| P-16 | APPROVED | Provide separate liveness and readiness health checks. |
+
+Approval records the standards; it does not claim that the corresponding implementation or tests already exist. Other P-series proposals remain OPEN/PROPOSED unless separately approved.
+
+## Approved product and operations decisions
+
+| ID | Status | Approved decision |
+|---|---|---|
+| D-01 | APPROVED | Admin password changes are performed only by changing the relevant Render environment variables (including the password hash); no in-app password-change flow or self-service reset is provided. |
+| D-02 | APPROVED | When an upload is identified as a duplicate, show a warning and reject the duplicate upload. Do not create another file/QR record. |
+| D-03 | APPROVED — deletion scope detail OPEN | Provide separate admin actions to delete the QR code and to delete the original Telegram file. Each deletion must remove the corresponding database record(s), not leave orphaned metadata. The exact cascade/retention behavior for the remaining linked object must be clarified before implementation. |
+| D-04 | APPROVED | When a visitor scans/opens a disabled QR code, QR Sharing displays the exact disabled-state message: “QR Code Disable”. |
+| D-05 | APPROVED | Set the configured maximum upload size to 2000 MB (decimal MB), not 2048 MiB. End-to-end support must still be proven by deployment tests before being advertised as reliable. |
+| D-09 | APPROVED | Admin dashboard GitHub Actions status must show live status and cached records for the most recent 7 days. Historical cache must not exceed the existing 7-day retention ceiling. |
+
+D-03 implementation is blocked only on the linked-object behavior: when the Telegram original is deleted, should its QR record/image also be deleted, or should the QR remain as a disabled/unavailable record? Do not guess this cascade.
+
+## Remaining decision status
+
+P-03 through P-06, P-11 through P-15, P-17 and P-18 remain unapproved unless another explicit owner decision exists. D-06, D-07 and D-08 remain OPEN. D-03's linked-object cascade detail also remains OPEN. Do not infer approval from a proposal appearing elsewhere in the documentation.
