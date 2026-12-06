@@ -166,6 +166,23 @@ Approval records the standards; it does not claim that the corresponding impleme
 | D-08 | APPROVED | Track exactly these analytics events: `token_created`, `download_completed`, `download_failed`, `download_expired`, `download_interrupted`. Do not add `download_cancelled`; canceling confirmation does not call the download endpoint and is not a server-authoritative event. |
 | D-09 | APPROVED | Admin dashboard GitHub Actions status must show live status and cached records for the most recent 7 days. Historical cache must not exceed the existing 7-day retention ceiling. |
 
+## Final owner-approved configuration — Q01 to Q10
+
+| ID | Status | Locked decision |
+|---|---|---|
+| Q01 | LOCKED | QR Admin login identifier is email + password. Admin accounts are manually provisioned in Supabase Auth. |
+| Q02 | LOCKED | Render authorizes admins by matching the verified Supabase JWT `sub` UUID against a server-side Render environment allowlist. Never trust user-editable `user_metadata`. |
+| Q03 | LOCKED | Verify Supabase access JWTs using asymmetric signing keys and Supabase JWKS; validate signature, accepted algorithm, issuer, audience and expiry. |
+| Q04 | LOCKED | Use the default Supabase Auth session policy. No custom session restrictions or application session manager; multiple-device behavior follows Supabase defaults. |
+| Q05 | LOCKED | Password-only admin authentication for the initial system. No MFA/TOTP flow is included. This accepts the increased account-compromise risk; use strong unique credentials and Supabase login rate limits. |
+| Q06 | LOCKED | Backend-only application database access. QR Admin does not directly access application tables; Render verifies identity/authorization and performs DB operations. RLS remains enabled. |
+| Q07 | LOCKED | Hybrid foreign-key strategy: cascade safe purely relational dependents; restrict critical Telegram/Storage relationships and handle them through explicit idempotent deletion orchestration. |
+| Q08 | LOCKED | Strict production schema review before migration: exact columns/types, constraints, indexes, FK/delete actions, uniqueness and RLS policies must be reviewed. |
+| Q09 | LOCKED | Filename-only duplicate prevention: app sends only the selected filename for preflight while the file remains local. UI shows Verifying during DB check; matching registered/active-reserved filename is rejected before any file bytes are sent. A no-match result must atomically reserve the filename; only then show Uploading and start file transfer directly to Telegram through Render. Finalize reservation on success; release/expire on failure/cancellation. No content hashing or file staging for duplicate detection. This does not detect identical content under different names and rejects different content with an already-used name. |
+| Q10 | LOCKED | Automatic deployment from main after required CI checks pass. Render deploy mode must be **After CI Checks Pass**. Vercel deploy follows successful website CI. No separate manual production approval gate; Debug APK and production Supabase migrations remain separate workflows. |
+
+Q01–Q10 are owner-approved decisions. They record the target configuration, not proof that the relevant controls, workflows, schema, or deployments have already been implemented or tested.
+
 D-03 is fully locked. Telegram-original deletion permanently deletes its associated QR image and QR database record as well as the source-related database records. No linked QR record/image is retained.
 
 ## Remaining decision status
@@ -216,8 +233,8 @@ The application database baseline is exactly these 11 tables: `files`, `qr_codes
 - Enable RLS on all application tables; public browser access goes through narrow Render APIs. Supabase service-role key is Render-only.
 - Exact SQL definitions, deletion/FK actions and RLS policies must be reviewed in migrations before production; the approved table inventory and design principles are locked, not a claim migrations already exist.
 
-### D-02 — duplicate content fingerprint
-Use server-verified SHA-256 content fingerprinting, calculated incrementally during bounded streaming. Filename or size alone is never proof of duplicate content. A matching fingerprint causes a clear warning and rejection before creating a second registered file/QR record or retaining a duplicate Telegram source. The implementation must coordinate hashing and Telegram forwarding so a duplicate is not left as a second channel source; use bounded ephemeral staging/preflight or an equally safe verified flow, never full-file RAM buffering. Temporary staging is not a permanent source archive and must be cleaned safely; validate disk capacity and failure cleanup under large-file tests.
+### D-02 / Q09 — filename-only duplicate prevention (LOCKED)
+QR Admin keeps the selected file on the Android device and sends only its filename to Render for preflight. The UI shows **Verifying** while Render checks registered filenames and active upload reservations in Supabase. A matching filename is rejected before any file bytes are sent; show a clear duplicate-filename warning. For a no-match result, Render must atomically reserve the filename to prevent concurrent same-name uploads from racing through the check. Only after reservation succeeds does the app show **Uploading** and begin sending file bytes directly through Render to Telegram. Finalize the reservation after successful registration; release it on terminal failure/cancellation and safely expire abandoned reservations. Do not stage the selected file on Render or calculate content hashes for duplicate prevention. This is filename-based, not content-based: same content with a different name is not detected, and different content with an existing name is rejected. Exact filename canonicalization and database constraints are finalized in the strict schema review.
 
 ### D-03 — coordinated deletion consistency
 Implement deletion as an idempotent, retry-safe orchestration across Telegram, private Supabase QR Storage and PostgreSQL. Require authorization and explicit confirmation. Do not remove the final source database records until external deletion steps have succeeded or are safely reconciled; on partial failure, keep the operation recoverable and prevent the public QR from issuing tokens. On successful completion, permanently remove the Telegram original, linked QR object, QR row and every source-related database record. No completed deletion may leave a tombstone, disabled QR record, orphaned image or source metadata. Retry/reconciliation must not repeat harmful side effects.
