@@ -48,7 +48,7 @@ O-01 is LOCKED: one actual QR Files Provider Telegram bot identity serves downlo
 
 ## QR Admin
 - Flutter native Android app, not WebView.
-- Admin login only; no signup.
+- One QR Admin Login page using Supabase Auth; admin users are manually provisioned and public signup is disabled.
 - Credentials are verified directly by Supabase Auth; Render validates Supabase-issued access JWTs and authorizes only provisioned admin identities.
 - Dashboard, Upload Files, Files, QR Codes, Analytics, Status, Settings.
 - Dashboard overview widgets can be added, removed, and reordered.
@@ -115,7 +115,7 @@ GET download tokens are sensitive bearer secrets. Redact token path segments fro
 
 ## Additional approved requirements
 
-- **Admin credentials (D-01):** Admin password changes are environment-variable-only. Update the Render-side configured login/password-hash variables; do not add an in-app password-change or self-service reset feature.
+- **Admin credentials (D-01):** Admin credentials are managed in Supabase Authentication. No public signup, password-reset page, or in-app password-change flow.
 - **Duplicate uploads (D-02):** Detect duplicate uploads, warn the admin, and reject the duplicate. Do not create duplicate file or QR records.
 - **QR deletion (D-03):** Provide a distinct admin action to delete a QR code. Delete its QR image object and corresponding QR database record. This action must not delete the Telegram original.
 - **Telegram original deletion (D-03):** Provide a separate admin action to delete the original Telegram channel file. Permanently delete the linked QR image from the private Supabase `qr-codes` bucket and delete its `qr_codes` database record, along with all database records corresponding to the deleted Telegram source. Do not retain a soft-deleted, disabled/unavailable, tombstone, or orphaned QR record/image. This is the owner's explicitly confirmed deletion cascade.
