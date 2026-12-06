@@ -81,3 +81,12 @@ Backend and Telegram Local Bot API run as separate processes in the same Render 
 
 ## Approved upload size — D-05
 The fixed maximum uploaded file payload is exactly 2,000,000,000 bytes (2000 MB using decimal units; not 2 GiB / 2,147,483,648 bytes). Telegram Local Bot API's documented 2000 MB capability is one prerequisite only; the complete Android → Render → Local Bot API → Telegram path must be tested under the selected Render plan before reliable 2 GB support is claimed.
+
+
+## Approved webhook and Provider Bot recovery policy
+- Authenticate webhook requests using the configured Telegram webhook secret.
+- Persist unique `update_id` and make ingestion idempotent before file-registration side effects. Duplicate updates must not create duplicate file/QR records.
+- Retry only transient Provider Bot/API/network errors, maximum three attempts per job, with configurable exponential backoff and jitter (initial target delays 1s, 2s, 4s).
+- Permanent errors such as deleted source messages, invalid file references or revoked channel access fail without blind retries.
+- After retry exhaustion, expose a sanitized unavailable/failed state. The single Provider Bot outage affects all four worker slots; independent bot failover is not part of O-01.
+- Keep worker slots bounded and observable. Four Telegram retrieval workers are separate from HTTP active-stream limits.
