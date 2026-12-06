@@ -1,0 +1,97 @@
+# 02 — Locked Requirements
+
+This is the binding baseline. If code or platform limitations conflict with it, stop and explain the conflict; do not silently weaken requirements.
+
+## Repository policy
+- All source and documentation in one monorepo: squiraldot/QR-Files-System.
+- Work directly on main.
+- Never create branches, feature branches, release branches, or pull requests.
+- Preserve existing approved behavior and inspect repository state before editing.
+- ChatGPT GitHub integration is the intended repository workflow.
+- GitHub-hosted Actions runners build the Debug APK; local machine/emulator is not a project prerequisite.
+
+## Names
+| Component | Name |
+|---|---|
+| System | QR Files System |
+| Website | QR Sharing |
+| Android app | QR Admin |
+| Bot1 | QR Files Uploader |
+| Bot2 | QR Files Provider1 |
+| Bot3 | QR Files Provider2 |
+| Bot4 | QR Files Provider3 |
+| Bot5 | QR Files Provider4 |
+
+The five names/roles are the current bot plan. Whether Provider1–Provider4 are four independent Telegram bot identities or four workers behind one provider identity is still OPEN.
+
+## Platform responsibility
+| Platform | Responsibility | Prohibited responsibility |
+|---|---|---|
+| GitHub | Monorepo, docs, Actions | Runtime secrets in source |
+| Render | Backend, Telegram integration, Local Bot API deployment, actual upload/download streaming | Treat ephemeral paths as permanent |
+| Supabase | PostgreSQL metadata/state and private QR image storage | Public source-file archive |
+| Vercel | QR Sharing frontend hosting | File-byte proxy/download gateway |
+| Telegram | Private channel and file platform | Expose credentials or internal IDs to public |
+| Flutter | Native Android admin client | Embed admin password, service-role key, bot tokens |
+
+## Telegram
+- Use official Telegram Local Bot API Server for the intended large-file workflow.
+- Local Bot API documentation describes upload support up to 2000 MB and downloads without the hosted Bot API download-size limit. This is not a guarantee that the entire Render deployment can transfer 2 GB; validate end-to-end.
+- Create one new private Telegram channel.
+- Index only new files after activation; no historical scan/backfill.
+- Bot1 uploads files into the channel.
+- Provider bot/worker retrieves file bytes for Render streaming.
+- No normal bot DM functionality.
+- A /start in DM may produce one restricted-access notice per Telegram user across all bots, then ignore further DM messages.
+- Public delivery is through QR Sharing, not Telegram chat.
+
+## QR Admin
+- Flutter native Android app, not WebView.
+- Admin login only; no signup.
+- Credentials verified server-side.
+- Dashboard, Upload Files, Files, QR Codes, Analytics, Status, Settings.
+- Dashboard overview widgets can be added, removed, and reordered.
+- Upload selected Android files to private Telegram channel through Bot1 and Render.
+- Files catalog shows registered DB files and metadata.
+- QR catalog supports preview, download, share.
+- Analytics shows download activity.
+- Status covers bots, Local Bot API, Supabase, Render, Vercel, GitHub Actions.
+- Build Debug APK only. No release APK or Play Store publishing.
+
+## QR Sharing and downloads
+- QR opens public file detail page.
+- Public metadata: filename, size, type, status; no internal Telegram identifiers.
+- No login required.
+- Every Get this File request creates a fresh token.
+- Token is single-use and expires 30 seconds after creation.
+- Confirmation dialog appears before download endpoint is called.
+- Cancel does not consume token; token expiry continues.
+- Actual file bytes always stream from Render.
+- Reject HTTP Range/resume requests.
+- Interrupted transfer requires a new Get this File request.
+- Explain non-resumable behavior, but do not claim browser/OS pause controls can be disabled.
+
+## Cache and file handling
+- Supabase download path/reference cache TTL: 30 minutes.
+- Download token TTL: 30 seconds.
+- Cache stores access reference/path and metadata only, never full file bytes.
+- Do not retain a permanent app-managed file cache/archive.
+- Do not copy source files into Supabase Storage.
+- Every Get this File request creates a new token even when a path reference is cached.
+- Local Bot API's internal temporary filesystem use is unavoidable; do not misrepresent this as zero local storage.
+- Detect stale paths after restart/redeploy and resolve them again.
+
+## GitHub Actions
+Independent workflows:
+- backend-ci.yml: backend lint/type checks/unit tests.
+- website-ci.yml: website lint/type checks/build.
+- flutter-ci.yml: Dart format/analyze/unit/widget tests.
+- debug-apk-build.yml: Debug APK artifact only.
+- supabase-migration-check.yml: migration validation; no blind production mutation.
+- render-deploy.yml: Render deployment.
+- website-deploy.yml: Vercel deployment.
+
+CI is separate from Debug APK artifact generation and deployment. Owner manually smoke-tests Android app, website, Telegram workflow, and end-to-end journey.
+
+## Completion
+A phase is complete only when acceptance criteria are met, relevant automated tests pass, security behavior is reviewed, deployment evidence exists where applicable, and manual tests are documented. A successful build alone is not completion.
