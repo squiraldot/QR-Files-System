@@ -60,7 +60,7 @@ QR visitor browser --download URL--> Render streaming gateway
 9. App receives upload job status and QR association.
 
 ## Download flow
-1. Visitor opens QR file route (final route pattern is OPEN).
+1. Visitor opens the public QR file route: `https://qrsharing.com/f/{file_code}`.
 2. Website requests safe metadata from Render.
 3. Get this File requests a fresh token.
 4. Backend stores only token hash, created time, expiry (+30 seconds), and file association.
