@@ -150,7 +150,7 @@ Supabase Authentication is the sole authentication provider for QR Admin. Do not
 - JSON carries metadata/control/errors; file bytes use streamed binary/multipart bodies, never base64 for large files.
 - Downloads use attachment disposition with a sanitized filename; prevent path/header injection.
 - Authenticate Telegram webhooks and deduplicate by unique `update_id`; processing must be idempotent.
-- Endpoint-specific rate limits use multiple signals where appropriate. Login is strict, token creation is stricter than metadata, and downloads have concurrency protections. Return controlled 429/503 responses; expose `Retry-After` where applicable.
+- Use Supabase Auth's configured authentication rate limits for login. Apply endpoint-specific Render rate limits to public metadata, token creation and downloads using multiple signals where appropriate. Return controlled 429/503 responses; expose `Retry-After` where applicable.
 - Four Telegram worker slots are separate from HTTP stream concurrency. Apply configurable global active-stream, per-file and per-IP caps with bounded waiting. Numeric stream limits are benchmark-gated.
 
 ### Provider recovery and concurrency
