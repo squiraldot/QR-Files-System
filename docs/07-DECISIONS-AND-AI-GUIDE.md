@@ -152,8 +152,8 @@ Approval records the standards; it does not claim that the corresponding impleme
 | D-05 | APPROVED | Set the configured maximum upload size to 2000 MB (decimal MB), not 2048 MiB. End-to-end support must still be proven by deployment tests before being advertised as reliable. |
 | D-09 | APPROVED | Admin dashboard GitHub Actions status must show live status and cached records for the most recent 7 days. Historical cache must not exceed the existing 7-day retention ceiling. |
 
-D-03 implementation is blocked only on the linked-object behavior: when the Telegram original is deleted, should its QR record/image also be deleted, or should the QR remain as a disabled/unavailable record? Do not guess this cascade.
+D-03 is fully locked. Telegram-original deletion permanently deletes its associated QR image and QR database record as well as the source-related database records. No linked QR record/image is retained.
 
 ## Remaining decision status
 
-P-03 through P-06, P-11 through P-15, P-17 and P-18 remain unapproved unless another explicit owner decision exists. D-06, D-07 and D-08 remain OPEN. D-03's linked-object cascade detail also remains OPEN. Do not infer approval from a proposal appearing elsewhere in the documentation.
+P-03 through P-06, P-11 through P-15, P-17 and P-18 remain unapproved unless another explicit owner decision exists. D-06, D-07 and D-08 remain OPEN. D-03's linked-object cascade is fully approved and LOCKED. Do not infer approval from a proposal appearing elsewhere in the documentation.
