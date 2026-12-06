@@ -63,3 +63,12 @@ Phase 2 must not finalize provider provisioning until the owner chooses. Schedul
 
 ## Health
 Track configured/missing credentials, connectivity, last successful API call, webhook/polling state, active jobs, success/failure, last error time, and sanitized error summary. Never display bot tokens.
+
+
+## Locked Local Bot API deployment boundary
+- Local Bot API runs as a separate Render service in the same account/workspace as Backend.
+- Its filesystem is ephemeral; no persistent disk and no shared filesystem with Backend.
+- A `getFile` absolute path is local to Local Bot API. Backend cannot directly read it.
+- Implement an authenticated private streaming relay/interface from Local Bot API to Backend. Restrict it to authorized file streams; never expose arbitrary filesystem access.
+- Streams use bounded memory/backpressure and must not create a permanent duplicate archive.
+- After restart/redeploy, stale paths must be re-resolved through Telegram.
