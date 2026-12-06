@@ -270,3 +270,18 @@ Use explicit, validated job states: `queued`, `processing`, `retrying`, `complet
 ## Superseding authentication decision — Supabase Auth (LOCKED)
 
 The owner replaced the custom QR Admin authentication design with Supabase Auth as the sole authentication provider. Admin user(s) are manually created in the existing Supabase project's Authentication user management; public signup is disabled. QR Admin has one Login page only, with no signup/registration, password-reset, or in-app password-change flow. The Supabase Flutter Auth client verifies credentials and manages session/refresh lifecycle. Session material is persisted securely using Android Keystore-backed storage. Render verifies Supabase-issued JWTs and authorizes only identities on a server-side admin UUID allowlist. No custom password verifier, Argon2id login, custom access/refresh token issuer, custom refresh rotation/replay detection, single-device enforcement, or application `admin_sessions` table is permitted under this decision. The application DB baseline returns to 11 tables; Supabase's internal Auth schema is separate. This is the sole active QR Admin authentication decision.
+
+## Final owner-approved configuration — Q11 to Q18
+
+| ID | Status | Locked decision |
+|---|---|---|
+| Q11 | LOCKED | Filename duplicate matching is case-insensitive and Unicode-normalized. Use Unicode NFC normalization plus case-folding for a deterministic comparison key; preserve the original filename. Do not ignore spaces, underscores, hyphens or punctuation. |
+| Q12 | LOCKED | Filename reservations use a renewable 15-minute lease, refreshed by upload heartbeats. Expired leases are reconciled/cleaned safely. |
+| Q13 | LOCKED | Before retrying a failed/uncertain Bot1 upload, reconcile Telegram channel state to avoid duplicate posts. Retry transient failures only, maximum three total attempts per upload job. This is separate from Provider Bot D-06 retries. |
+| Q14 | LOCKED | Accept all file types within the 2,000,000,000-byte payload cap. Sanitize filenames and validate MIME/type metadata; this is not malware scanning. Deliver as safe attachments and prevent execution on the QR Sharing origin. |
+| Q15 | LOCKED | Manually provision admins in Supabase Auth, keep public signup disabled, and add the Auth UUID to the Render allowlist. Revoke by removing allowlist access immediately and disabling the Supabase Auth user. |
+| Q16 | LOCKED | Store HMAC-derived IP identifiers rather than raw IP addresses in analytics/download logs; keep the HMAC key server-side and retain records for no more than seven days. |
+| Q17 | LOCKED | Debug APKs are distributed only as GitHub Actions artifacts for manual owner download; no automatic GitHub Release publication. |
+| Q18 | LOCKED | Acceptance requires automated CI, owner smoke tests, a complete end-to-end checklist, failure/recovery tests and security checks. Mandatory representative large-file/concurrency load testing was not selected; 2 GB reliability and numeric capacity remain unproven until measured. |
+
+Q11–Q18 are owner-approved and locked. They record product and engineering requirements, not proof of implementation, testing, deployment, or production readiness.
