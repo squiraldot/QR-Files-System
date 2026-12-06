@@ -80,4 +80,4 @@ Backend and Telegram Local Bot API run as separate processes in the same Render 
 
 
 ## Approved upload size — D-05
-The product-configured maximum upload size is 2000 MB (decimal MB). Telegram Local Bot API's documented 2000 MB capability is one prerequisite only; the complete Android → Render → Local Bot API → Telegram path must be tested under the selected Render plan before reliable 2 GB support is claimed.
+The fixed maximum uploaded file payload is exactly 2,000,000,000 bytes (2000 MB using decimal units; not 2 GiB / 2,147,483,648 bytes). Telegram Local Bot API's documented 2000 MB capability is one prerequisite only; the complete Android → Render → Local Bot API → Telegram path must be tested under the selected Render plan before reliable 2 GB support is claimed.
