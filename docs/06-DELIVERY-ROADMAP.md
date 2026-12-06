@@ -107,7 +107,7 @@ Owner manually tests Android installation/login/upload, Telegram channel registr
 
 ## Approved operational acceptance criteria
 
-- **2000 MB upload cap (D-05):** Enforce a 2000 MB (decimal MB) maximum. Phase 03 and Phase 08 must test the full upload path and resource limits; the configured cap must not be represented as verified 2 GB capacity until those tests pass.
+- **2000 MB upload cap (D-05):** Enforce a fixed maximum uploaded file payload of exactly 2,000,000,000 bytes (2000 decimal MB; not 2 GiB / 2,147,483,648 bytes). Phase 03 and Phase 08 must test the full upload path and resource limits; the configured cap must not be represented as verified 2 GB capacity until those tests pass.
 - **GitHub Actions status (D-09):** Phase 07 must present live workflow status plus cached status records for the previous 7 days, with source/timestamp clarity and automatic expiry within the global 7-day retention.
 - **Duplicate uploads (D-02):** Upload registration must warn and reject duplicates without creating duplicate Telegram/file/QR records.
 - **Deletion (D-03):** QR-only deletion removes only its QR image and QR database row; it preserves the Telegram original and source file record. Telegram-original deletion removes the Telegram source, its associated QR image from private Supabase Storage, the QR database row, and all associated source database records. Implement coordinated, idempotent cleanup and safe retry handling for partial failures.
