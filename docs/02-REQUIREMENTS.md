@@ -170,3 +170,20 @@ The baseline is exactly: `files`, `qr_codes`, `provider_file_refs`, `download_li
 - Separate liveness and readiness checks. Monitor backend, Local Bot API, bots/channel ingestion, Supabase, Render, Vercel and GitHub Actions as applicable; show component status, timestamp and sanitized reason.
 - Use UTC timestamps and automatically delete analytics, visitor and download logs at the seven-day boundary. Monitor cleanup and surface failures; minimize visitor data.
 - Validated job states: `queued`, `processing`, `retrying`, `completed`, `failed`, and `cancelled` only where cancellation is supported. Download interruption is the `download_interrupted` event, not a new event name. Store sanitized error code/reason and attempt metadata.
+
+## Q02 — Admin refresh-token reuse detection (LOCKED)
+
+- Use **Option A — Signed Refresh Token + Session ID** with the Q01 dedicated `admin_sessions` table. Keep the approved application database inventory at exactly 12 tables; do not add a separate token-history table.
+- Every refresh token carries a digitally signed, cryptographically random high-entropy `sid` and unique `jti`, plus issue/expiry claims.
+- Store only the SHA-256 digest of the current complete refresh token in `admin_sessions`; never store raw refresh tokens or previous-token history.
+- Verify signature and allowed signing algorithm before trusting `sid` or other claims. For a correctly signed, unexpired token, compare its digest with the current stored digest for that session.
+- A correctly signed, unexpired token for an existing session whose digest is no longer current is reuse/replay: revoke the affected session family and log a security event.
+- The following six security requirements are mandatory:
+  1. **Signature verification first:** Invalid signatures must not be trusted; a forged token must not be able to revoke a session through an untrusted `sid`.
+  2. **Atomic rotation:** Only one concurrent refresh request may rotate a session successfully; use a transaction or conditional update.
+  3. **Signing-key protection:** Keep signing secrets in Render environment configuration and define signing-key rotation/accepted-key validation.
+  4. **High-entropy session ID:** Generate `sid` cryptographically randomly, never sequentially or predictably.
+  5. **Replay response:** A validly signed, previously rotated token identifying the session triggers session-family revocation and security-event logging.
+  6. **Expired tokens:** Reject expired tokens; expiry alone is not replay evidence and must not automatically revoke a session.
+- Replay-triggered revocation may require the legitimate admin to log in again. This is an intentional security-versus-availability trade-off.
+- Q02 approves the architecture and behavior; exact SQL columns, constraints, indexes, signing algorithm/key-rotation parameters, and implementation details still require schema/security review and tests.
