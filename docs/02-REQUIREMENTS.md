@@ -49,7 +49,7 @@ O-01 is LOCKED: one actual QR Files Provider Telegram bot identity serves downlo
 ## QR Admin
 - Flutter native Android app, not WebView.
 - Admin login only; no signup.
-- Credentials verified server-side.
+- Credentials are verified directly by Supabase Auth; Render validates Supabase-issued access JWTs and authorizes only provisioned admin identities.
 - Dashboard, Upload Files, Files, QR Codes, Analytics, Status, Settings.
 - Dashboard overview widgets can be added, removed, and reordered.
 - Upload selected Android files to private Telegram channel through Bot1 and Render.
@@ -126,13 +126,24 @@ GET download tokens are sensitive bearer secrets. Redact token path segments fro
 
 ## Additional owner-approved locked standards and policies
 
-### API, admin authentication and Android session
+### API and Supabase Auth
 - Prefix all application API routes with `/api/v1/`.
-- Admin login uses Argon2id password verification and returns a signed short-lived access token (initial target 15 minutes) plus rotating refresh token (initial target 7-day family); both lifetimes configurable.
-- Rotate refresh token on each successful refresh, detect replay/reuse, revoke the affected session family, and revoke the active session on logout.
-- QR Admin stores refresh/session credentials in Android Keystore-backed secure storage; access token remains in memory where practical. Logout clears local credentials.
-- D-01 remains authoritative: password changes only through Render environment variables; no in-app password change or self-service reset.
-- Q01 is LOCKED: durable refresh-session state uses a dedicated `admin_sessions` table, expanding the application database inventory to 12 tables. Store only refresh-token digests; implement atomic rotation, reuse detection, session revocation, expiry and cleanup. Final SQL details remain subject to schema review.
+## Locked QR Admin authentication — Supabase Auth
+
+Supabase Authentication is the sole authentication provider for QR Admin. Do not implement a separate custom authentication system in the Render backend.
+
+- QR Admin exposes one authentication page: Login. The existing post-login admin areas (Dashboard, Upload Files, Files, QR Codes, Analytics, Status and Settings) remain part of the app. No signup, registration, password-reset or in-app password-change screens/endpoints.
+- Create the authorized admin user(s) manually in the existing Supabase project's Authentication user management. Set their login ID/email and password there. Never commit credentials or place them in the APK/repository.
+- Disable public signups. Only manually provisioned accounts may authenticate.
+- QR Admin signs in directly with Supabase Auth using the configured login ID/email and password. Supabase verifies credentials and issues/refreshes/revokes its own session tokens.
+- Use the official Supabase Flutter Auth client. Persist its session securely using Android Keystore-backed secure storage (a secure storage adapter); never persist the password or put session secrets in ordinary preferences.
+- Logout calls Supabase Auth sign-out and clears local session material.
+- Render does not verify passwords, generate its own admin access/refresh tokens, rotate custom refresh tokens, or maintain custom admin session families. It must validate Supabase-issued access JWTs (signature/accepted algorithm, issuer, audience, expiry) and authorize only explicitly provisioned admin identities, for example by matching the JWT subject to a server-side admin UUID allowlist in Render environment configuration. The allowlist is authorization configuration, not a second authentication system.
+- Never trust user-editable `user_metadata` for admin authorization. If trusted JWT metadata is used instead of a server-side UUID allowlist, it must be maintained only through trusted admin/server-side operations (for example `app_metadata`) and token refresh behavior must be accounted for.
+- Supabase Auth owns refresh-token rotation, session lifecycle and its configured session policy. Do not recreate Q01/Q02/Q03 custom session tables, signed refresh-token logic, replay-detection logic, single-device enforcement, or a custom session table in the application schema.
+- Keep Supabase service-role/secret keys on Render only. QR Admin uses only the appropriate public/publishable Supabase key; a public key is not an authorization control.
+- Keep backend admin endpoints protected by verified Supabase identity plus explicit admin authorization. RLS must still be enabled and correctly scoped; authenticated status alone does not grant access to every row.
+- This replaces the former custom Render authentication design and supersedes Q01, Q02 and Q03. The earlier Q04 Option C selection is obsolete and is not an active decision under this architecture.
 
 ### File transfer, API formats and security
 - Upload/download use bounded chunk streaming with backpressure; never buffer full files in RAM.
@@ -150,8 +161,8 @@ GET download tokens are sensitive bearer secrets. Redact token path segments fro
 ### Analytics
 The only approved analytics events are `token_created`, `download_completed`, `download_failed`, `download_expired`, and `download_interrupted`. Do not add a `download_cancelled` event: canceling confirmation does not call the download endpoint.
 
-### Approved 12-table database inventory
-The baseline is exactly: `files`, `qr_codes`, `provider_file_refs`, `download_link_cache`, `download_tokens`, `download_logs`, `upload_jobs`, `bot_updates`, `bot_dm_notices`, `admin_preferences`, `system_health_logs`, and `admin_sessions`.
+### Approved 11-table application database inventory
+The baseline is exactly: `files`, `qr_codes`, `provider_file_refs`, `download_link_cache`, `download_tokens`, `download_logs`, `upload_jobs`, `bot_updates`, `bot_dm_notices`, `admin_preferences`, and `system_health_logs`. Supabase Auth manages its own internal auth tables/sessions separately; do not create an application `admin_sessions` table.
 - Use UUID internal IDs, BIGINT byte sizes and Telegram numeric identifiers, explicit foreign keys, unique constraints and appropriate lookup/expiry/time indexes.
 - Keep provider-specific Telegram `file_id` in `provider_file_refs`; QR object paths in private Storage metadata; token SHA-256 digests only.
 - Enable RLS; public clients must use narrow Render endpoints; service-role key remains Render-only.
@@ -173,7 +184,7 @@ The baseline is exactly: `files`, `qr_codes`, `provider_file_refs`, `download_li
 
 ## Q02 — Admin refresh-token reuse detection (LOCKED)
 
-- Use **Option A — Signed Refresh Token + Session ID** with the Q01 dedicated `admin_sessions` table. Keep the approved application database inventory at exactly 12 tables; do not add a separate token-history table.
+- Use **Option A — Signed Refresh Token + Session ID** with the Q01 dedicated `admin_sessions` table. Keep the approved application database inventory at exactly 11 tables; do not add a separate token-history table.
 - Every refresh token carries a digitally signed, cryptographically random high-entropy `sid` and unique `jti`, plus issue/expiry claims.
 - Store only the SHA-256 digest of the current complete refresh token in `admin_sessions`; never store raw refresh tokens or previous-token history.
 - Verify signature and allowed signing algorithm before trusting `sid` or other claims. For a correctly signed, unexpired token, compare its digest with the current stored digest for that session.
