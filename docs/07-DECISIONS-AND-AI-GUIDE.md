@@ -150,7 +150,7 @@ The following proposed standards have been explicitly approved by the owner:
 | P-17 | APPROVED | Apply endpoint-specific rate limits with multiple signals and configurable policies; return controlled rate-limit responses. |
 | P-18 | APPROVED | Use configurable global active-stream, per-file and per-IP concurrency limits alongside the four logical Provider worker slots; exact numeric stream limits are set after deployment benchmarking. |
 
-Approval records the standards; it does not claim that the corresponding implementation or tests already exist. Other P-series proposals remain OPEN/PROPOSED unless separately approved.
+Approval records the standards; it does not claim that the corresponding implementation or tests already exist. All P-series standards P-01 through P-18 are owner-approved; implementation and verification remain pending.
 
 ## Approved product and operations decisions
 
