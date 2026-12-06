@@ -66,9 +66,12 @@ Track configured/missing credentials, connectivity, last successful API call, we
 
 
 ## Locked Local Bot API deployment boundary
-- Local Bot API runs as a separate Render service in the same account/workspace as Backend.
-- Its filesystem is ephemeral; no persistent disk and no shared filesystem with Backend.
-- A `getFile` absolute path is local to Local Bot API. Backend cannot directly read it.
-- Implement an authenticated private streaming relay/interface from Local Bot API to Backend. Restrict it to authorized file streams; never expose arbitrary filesystem access.
-- Streams use bounded memory/backpressure and must not create a permanent duplicate archive.
-- After restart/redeploy, stale paths must be re-resolved through Telegram.
+- Local Bot API and Backend run in the same Render service/container as separate processes.
+- They share the service-local ephemeral filesystem; Backend can access Local Bot API `getFile` paths directly inside the container.
+- No persistent disk. Paths/files may disappear on restart/redeploy and must be re-resolved through Telegram.
+- Use reliable process supervision, health checks for both processes, graceful shutdown, and resource/concurrency limits.
+- Stream with bounded memory/backpressure; do not create a permanent duplicate archive.
+
+
+## Locked same-container deployment
+Backend and Telegram Local Bot API run as separate processes in the same Render service/container. They share the service-local ephemeral filesystem, so Backend can directly access Local Bot API file paths. No persistent disk and no cross-service relay. Use process supervision, per-process health checks, graceful shutdown, and bounded resource/concurrency settings; re-resolve paths after restarts.
