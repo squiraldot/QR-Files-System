@@ -111,3 +111,47 @@ Owner manually tests Android installation/login/upload, Telegram channel registr
 - **GitHub Actions status (D-09):** Phase 07 must present live workflow status plus cached status records for the previous 7 days, with source/timestamp clarity and automatic expiry within the global 7-day retention.
 - **Duplicate uploads (D-02):** Upload registration must warn and reject duplicates without creating duplicate Telegram/file/QR records.
 - **Deletion (D-03):** QR-only deletion removes only its QR image and QR database row; it preserves the Telegram original and source file record. Telegram-original deletion removes the Telegram source, its associated QR image from private Supabase Storage, the QR database row, and all associated source database records. Implement coordinated, idempotent cleanup and safe retry handling for partial failures.
+
+
+## Newly approved implementation and acceptance details
+
+### Phase 02 — Telegram reliability
+- Authenticate webhook requests and persist unique `update_id` before side effects; duplicate deliveries must be idempotent.
+- Retry transient Provider Bot/network errors up to three attempts with configurable exponential backoff and jitter (initial target 1s, 2s, 4s). Permanent errors do not receive blind retries.
+- After exhaustion, surface a sanitized failed/unavailable state. No independent Provider Bot failover.
+- Verify provider file reference capture and retry/recovery with tests.
+
+### Phase 03 — Upload and duplicate verification
+- Compute server-verified SHA-256 content fingerprints incrementally; filename/size alone are not duplicate identity.
+- Reject duplicates before creating a second registered file/QR or retaining a duplicate Telegram source. Validate the chosen bounded ephemeral preflight/staging flow, cleanup, disk pressure and retry behavior.
+- Use bounded streaming/backpressure, never whole-file RAM buffering.
+- Enforce the exact 2,000,000,000-byte payload cap; do not claim tested 2 GB support until end-to-end evidence exists.
+
+### Phase 05 — Token and streaming acceptance
+- API routes use `/api/v1/`; metadata/control is JSON and file bodies are streamed binary/multipart.
+- Download tokens are SHA-256-digest-only in the database, expire after 30 seconds and are atomically consumed once.
+- Validate availability and reserve stream capacity before consuming token; capacity rejection does not burn token. Consume immediately before stream start.
+- Stream bounded chunks with backpressure. Return attachment with sanitized filename. Reject Range/resume.
+- Record only approved events: `token_created`, `download_completed`, `download_failed`, `download_expired`, `download_interrupted`.
+- Provider recovery is bounded to three transient attempts with backoff/jitter. Permanent failures do not retry indefinitely.
+- Test token race/replay, expiry, capacity rejection without consumption, interruption, filename sanitization, backpressure and stale path recovery.
+
+### Phase 07 — Admin security, analytics and health
+- Implement access + rotating refresh token sessions, Android Keystore-backed refresh storage, logout revocation and replay detection. Resolve durable session-state storage within the approved schema before implementation; do not silently add a table.
+- Apply endpoint-specific rate limits and configurable concurrency controls.
+- Analytics uses only the five approved event names and maximum seven-day retention.
+- Status distinguishes liveness/readiness and reports component-level health with last-check timestamp and sanitized reason.
+- Dashboard status displays live GitHub Actions state plus cached seven-day history.
+
+### Phase 08 — Performance and recovery gates
+- Four Provider worker slots remain the initial logical target; independently benchmark global active streams, per-file and per-IP limits. Set numeric caps from actual Render plan/resource tests.
+- Test bounded queue/wait and controlled overload responses (429/503); do not assume four workers means four simultaneous large HTTP streams.
+- Test temporary Local Bot API file lifecycle, active-stream-safe cleanup, ephemeral staging cleanup, restart/redeploy stale-path recovery and disk pressure.
+- Test D-03 idempotent deletion across Telegram, QR Storage and PostgreSQL, including partial failures and safe retries. Verify no completed deletion leaves source records, QR objects or QR rows.
+- Verify automated seven-day cleanup and failure visibility.
+
+### Phase 09 — Database and production readiness
+- Baseline inventory is exactly 11 tables. Version all schema changes as SQL migrations and validate via CI; no blind production mutation.
+- Review all foreign keys, uniqueness, indexes and RLS policies before applying migrations.
+- Resolve refresh-token session persistence without silently changing the approved table count; request owner approval if schema expansion is required.
+- Owner manually verifies real Android, website, Telegram and end-to-end workflows. Documentation approval does not equal implementation, tests, deployment or 2 GB capability.
