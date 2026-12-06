@@ -96,3 +96,10 @@ Acceptance: all critical journeys pass; status truthful; manual results recorded
 
 ## Manual verification is mandatory
 Owner manually tests Android installation/login/upload, Telegram channel registration, QR catalog/share, public QR scan, token expiry/replay, confirmation cancel, actual Render download, interruption/no resume, and status page. CI passing does not replace these tests.
+
+
+## Locked URL, framework, and retention decisions
+- QR Sharing uses Next.js and is hosted on Vercel.
+- Public URL: `https://qrsharing.com/f/{file_code}`; `file_code` is cryptographically random and opaque, never sequential.
+- Download method is HTTP GET. Redact token path segments from logs and set `Referrer-Policy: no-referrer`.
+- Analytics, visitor, and download logs must be automatically cleaned at 7 days; retention must never exceed 7 days.
