@@ -10,11 +10,11 @@ Separate the control plane from the file data plane.
 ## Components
 
 ### Flutter QR Admin
-Native Android app. Handles login UI, file selection, upload progress, catalog browsing, QR preview/download/share, analytics, status, settings, and dashboard preferences. It is an API client, not a privileged database client. Store session material using Android secure storage.
+Native Android app. Handles the single Supabase Auth Login UI, file selection, upload progress, catalog browsing, QR preview/download/share, analytics, status, settings, and dashboard preferences. It is an API client, not a privileged database client. Use Supabase Auth client session handling and persist its session securely using Android Keystore-backed secure storage.
 
 ### Render backend
 Locked framework: Python + FastAPI. Backend owns:
-- Admin authentication/authorization.
+- Supabase-issued JWT validation and authorization of explicitly provisioned admin identities; Supabase Auth itself handles credential verification and session lifecycle.
 - Public metadata and token APIs.
 - Streaming upload ingress.
 - Telegram Bot API and Local Bot API integration.
@@ -39,7 +39,8 @@ Hosts QR Sharing frontend only. Calls Render for safe public metadata and token 
 
 ## Logical topology
 
-QR Admin (Flutter) --HTTPS/admin token--> Render Backend
+QR Admin (Flutter) --Supabase Auth session/JWT over HTTPS--> Render Backend
+QR Admin (Flutter) --Supabase Auth sign-in--> Supabase Auth
 Render Backend --server credentials--> Supabase PostgreSQL and private Storage
 Render service/container: Backend process <--> Local Bot API process (shared ephemeral filesystem; local authenticated/control interface)
 Bot1 QR Files Uploader --> private Telegram channel <-- single QR Files Provider Bot (`channel_post` updates)
@@ -47,6 +48,16 @@ Render Backend: four bounded concurrent download worker slots share the single P
 Local Bot API <--> private Telegram channel
 QR visitor --> Vercel QR Sharing frontend --metadata/token API--> Render
 QR visitor browser --download URL--> Render streaming gateway
+
+## Admin authentication flow
+1. Admin credentials are manually provisioned in Supabase Authentication; public signup is disabled.
+2. QR Admin shows one Login page and calls Supabase Auth directly.
+3. Supabase verifies credentials and manages the issued session and refresh lifecycle.
+4. QR Admin securely persists session material using Android Keystore-backed storage.
+5. Admin API requests carry the Supabase-issued access JWT. Render verifies the JWT and checks the identity against its admin authorization allowlist.
+6. Logout signs out through Supabase Auth and clears local session material.
+
+No custom Render password verification, JWT issuance, refresh-token rotation, replay-detection, or `admin_sessions` table is part of this design.
 
 ## Upload flow
 1. Admin selects file in app.
@@ -80,7 +91,7 @@ QR visitor browser --download URL--> Render streaming gateway
 - Render → Local Bot API: restricted internal service.
 - Download token: sensitive bearer-like one-time secret.
 
-Never send bot tokens, Supabase service-role key, admin password/hash, local filesystem paths, or raw Telegram file IDs to browser or APK.
+Never send bot tokens, Supabase service-role key, admin passwords, local filesystem paths, or raw Telegram file IDs to browser or APK. QR Admin uses only a public Supabase key; session credentials remain in secure storage.
 
 ## Availability constraints
 - Local paths depend on Local Bot API filesystem state.
