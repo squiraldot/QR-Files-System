@@ -22,7 +22,7 @@ Documented Local mode characteristics:
 The 2000 MB API capability is not proof of a reliable 2 GB end-to-end Render transfer. Render plan resources, HTTP request limits/timeouts, local disk, network stability, and Telegram behavior all need real tests.
 
 ## Bot-specific file identity — critical
-Telegram file_id is unique to an individual bot. Bot1's file_id cannot simply be used by Bot2–Bot5. file_unique_id may identify the same file across bots but cannot be used to download/reuse the file.
+Telegram `file_id` is unique to an individual bot. Bot1's file_id cannot be used by the single QR Files Provider bot. The Provider Bot must capture and store its own `file_id` from the channel post. `file_unique_id` may identify the same file across bots but cannot be used to download/reuse it.
 
 The selected design uses one Provider Bot identity. That bot must receive each new source-channel post (configure it with the required channel-admin status and subscribe to `channel_post` updates) and capture the `file_id` contained in the update. Store this Provider Bot-specific reference. Bot1's `file_id` and `file_unique_id` are not substitutes for the Provider Bot's downloadable `file_id`.
 
