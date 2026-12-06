@@ -26,7 +26,7 @@ Locked framework: Python + FastAPI. Backend owns:
 - Analytics and health/readiness endpoints.
 
 ### Telegram Local Bot API Server
-Official TDLib Telegram Bot API server in local mode. Deploy as a separate Render service in the same account/workspace as Backend. Its filesystem is ephemeral. In local mode `getFile` returns an absolute path local to this service only; it is not directly readable by Backend.
+Official TDLib Telegram Bot API server in local mode. Run it inside the same Render service/container as Backend. Both processes share the service-local ephemeral filesystem, so Backend can read a Local Bot API `getFile` path inside that container. The filesystem is not persistent and paths may disappear after restart/redeploy.
 
 ### Private Telegram channel
 One new private channel is the source file platform. Only new uploads are indexed. Backend stores chat/message identity and bot-specific references privately.
@@ -41,7 +41,7 @@ Hosts QR Sharing frontend only. Calls Render for safe public metadata and token 
 
 QR Admin (Flutter) --HTTPS/admin token--> Render Backend
 Render Backend --server credentials--> Supabase PostgreSQL and private Storage
-Render Backend --private control API--> Telegram Local Bot API; Local Bot API-side relay --authenticated private stream--> Render Backend
+Render service/container: Backend process <--> Local Bot API process (shared ephemeral filesystem; local authenticated/control interface)
 Local Bot API <--> private Telegram channel
 QR visitor --> Vercel QR Sharing frontend --metadata/token API--> Render
 QR visitor browser --download URL--> Render streaming gateway
@@ -90,13 +90,13 @@ Never send bot tokens, Supabase service-role key, admin password/hash, local fil
 
 
 ## Locked deployment topology and framework choices
-- Backend and Telegram Local Bot API are separate Render services in one account/workspace.
-- Both use ephemeral filesystems; no persistent disk and no shared filesystem.
+- Backend and Telegram Local Bot API run in the same Render service/container.
+- Both processes share the same service-local ephemeral filesystem. No persistent disk.
 - Backend uses Python + FastAPI.
 - QR Sharing uses Next.js on Vercel; Vercel never proxies file bytes.
 - Public QR URL: `https://qrsharing.com/f/{file_code}`. `file_code` is cryptographically random and opaque, never sequential.
 - Download gateway uses HTTP GET. Token path segments must be redacted from logs; set `Referrer-Policy: no-referrer`.
 - Analytics, visitor, and download logs have a maximum 7-day retention with automatic cleanup.
 
-## Required cross-service file streaming contract
-Local Bot API `getFile` returns a path on its own service filesystem. Backend cannot open it directly. Provide a private authenticated streaming relay/interface from the Local Bot API service boundary to Backend. It must restrict file access, stream with bounded memory/backpressure, avoid permanent duplicate copies, handle timeouts/concurrency/restarts, and trigger Telegram file re-resolution when an ephemeral path becomes stale. Exact relay protocol remains an implementation detail; it does not permit co-locating the services or adding persistent storage.
+## Same-container process and file-access contract
+Local Bot API `getFile` returns a path on its service-local filesystem. Because Backend and Local Bot API run in the same Render container, Backend may access that path directly within the shared ephemeral filesystem; a cross-service streaming relay is not required. Keep the Local Bot API control interface restricted to the container. Run both processes under reliable supervision with separate health checks, graceful shutdown, bounded resource usage, and clear failure handling. Ephemeral paths may disappear on restart/redeploy and must be re-resolved.
