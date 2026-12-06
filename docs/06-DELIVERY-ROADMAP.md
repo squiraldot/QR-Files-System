@@ -1,0 +1,98 @@
+# 06 — Infrastructure, CI/CD, and Implementation Roadmap
+
+## Target monorepo structure
+
+QR-Files-System/
+- apps/qr-admin/ — Flutter native Android app.
+- apps/qr-sharing/ — public website frontend.
+- services/backend/ — API, auth, uploads, downloads, Telegram/provider modules.
+- services/telegram-local-api/ — Local Bot API deployment assets/config.
+- supabase/migrations/ — versioned SQL migrations.
+- supabase/functions/ — only if justified; core file streaming remains on Render.
+- infrastructure/render/
+- infrastructure/vercel/
+- infrastructure/docker/
+- docs/
+- .github/workflows/
+
+This is the target structure, not a claim that these components already exist.
+
+## Platform deployment
+**GitHub:** single source monorepo, docs, Actions. main only; no branches/PRs.
+
+**Render:** backend and actual file upload/download handling; Telegram integration and Local Bot API deployment. Runtime secrets in Render environment. Design filesystem strategy explicitly.
+
+**Supabase:** existing project; PostgreSQL metadata/state; private qr-codes bucket for QR images only. Service-role key only on backend.
+
+**Vercel:** QR Sharing frontend only. It calls Render for metadata/token operations. Download goes directly to Render. No file-body proxy.
+
+**Telegram:** one new private channel and configured bot identities. Only new files indexed.
+
+## Render filesystem decision
+Ephemeral storage can be lost on restart/redeploy, invalidating cached local paths. Persistent disk has single-instance/scaling/deployment trade-offs. Do not assume a persistent disk is automatically required or automatically safe. Test Local Bot API working state, file cleanup, stream access, concurrency, and restart recovery before selecting.
+
+## GitHub Actions — independent workflows
+| Workflow | Work |
+|---|---|
+| backend-ci.yml | backend lint, type/static checks, unit tests |
+| website-ci.yml | website lint, type checks, build |
+| flutter-ci.yml | Dart format/analyze, unit/widget tests |
+| debug-apk-build.yml | Debug APK artifact only |
+| supabase-migration-check.yml | migration validation; no blind production mutation |
+| render-deploy.yml | Render service deployment |
+| website-deploy.yml | Vercel website deployment |
+
+Workflows should run independently and use path filters where appropriate. Debug APK workflow must not produce release APK or publish to Play Store. CI tests, artifact build, and deployment remain separate.
+
+## Environment variable categories
+Document names and purpose with placeholders; never commit real values:
+- Supabase URL and service-role key.
+- Telegram bot tokens and private channel ID.
+- Local Bot API URL/auth/config/working directory.
+- Admin login ID and password hash.
+- JWT/session signing key.
+- Telegram webhook secret.
+- Allowed QR Sharing origin.
+- Rate-limit and concurrency settings.
+- Monitoring credentials if used.
+
+## Nine implementation phases
+
+### Phase 01 — Repository and infrastructure foundation
+Audit repo; establish monorepo structure; backend, Flutter, website skeletons; Supabase connectivity; Local Bot API deployment proof-of-concept; Render/Vercel foundations; independent workflows; health endpoints.
+Acceptance: structure coherent, no secrets, CI runs independently, Debug APK artifact builds, deployment responsibilities documented.
+
+### Phase 02 — Telegram ecosystem
+Provision Bot1 and private channel; Local Bot API; new-post-only ingestion; update idempotency; restricted DM notice; bot health; decide provider identity topology and prove per-provider references if four identities selected.
+Acceptance: Bot1 posts; new file registers once; duplicate update safe; no historical scan; global DM notice deduplication; provider scheduler selects only valid refs.
+
+### Phase 03 — Flutter upload and file registration
+Admin login; file picker; streamed Android-to-Render upload; backend-to-Telegram streaming; progress/job state; metadata registration; idempotent retry; validate large-file behavior.
+Acceptance: small/large tests within documented limit, bounded memory, no duplicate posts/records on retry.
+
+### Phase 04 — QR generation and private catalog
+Unique file code; QR generation; private Storage bucket; admin QR API; Flutter catalog, preview/download/share.
+Acceptance: QR maps to correct file; bucket inaccessible anonymously; admin actions authorized.
+
+### Phase 05 — Download gateway and token engine
+Fresh 30-second tokens; hash-only storage; atomic single-use consumption; 30-minute path-reference cache; Local Bot API path resolution; provider selection/failover; bounded streaming; Range rejection; download logs and safe cleanup.
+Acceptance: expiry/replay/race/cancel/range/interruption/path-stale tests pass; no full-file RAM buffering.
+
+### Phase 06 — QR Sharing website
+Public detail route; safe metadata; Get this File; Download action; confirmation warning; Render direct download; error states.
+Acceptance: QR opens correct file; no login; fresh token; Vercel does not proxy bytes.
+
+### Phase 07 — QR Admin management and analytics
+Customizable dashboard; Files and QR catalogs; analytics; status; settings; secure session handling.
+Acceptance: widgets persist; catalogs reconcile; analytics match logs; status distinguishes unavailable/not_configured; no secrets in app.
+
+### Phase 08 — Security and performance hardening
+RLS/auth review; token replay/race; provider failover; Local Bot API restart/stale paths; interruption; concurrency; rate limits; 2 GB target only if deployment plan permits; memory/disk pressure; log redaction.
+Acceptance: security checklist passes; large-file limit evidenced; failure recovery works.
+
+### Phase 09 — deployment and manual verification
+Apply reviewed Supabase migrations; deploy Render and Vercel; build Debug APK; verify environment; run CI; owner manually tests app, website, Telegram, and end-to-end flow.
+Acceptance: all critical journeys pass; status truthful; manual results recorded; production readiness not claimed prematurely.
+
+## Manual verification is mandatory
+Owner manually tests Android installation/login/upload, Telegram channel registration, QR catalog/share, public QR scan, token expiry/replay, confirmation cancel, actual Render download, interruption/no resume, and status page. CI passing does not replace these tests.
