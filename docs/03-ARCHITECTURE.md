@@ -120,3 +120,11 @@ Use one actual QR Files Provider bot identity with four logical concurrent downl
 
 ## Same-container process and file-access contract
 Local Bot API `getFile` returns a path on its service-local filesystem. Because Backend and Local Bot API run in the same Render container, Backend may access that path directly within the shared ephemeral filesystem; a cross-service streaming relay is not required. Keep the Local Bot API control interface restricted to the container. Run both processes under reliable supervision with separate health checks, graceful shutdown, bounded resource usage, and clear failure handling. Ephemeral paths may disappear on restart/redeploy and must be re-resolved.
+
+## Locked upload preflight and recovery details — Q11 to Q13
+
+The upload path performs filename-only duplicate preflight before transferring any file bytes. The comparison key uses deterministic Unicode NFC normalization plus Unicode case-folding, while the original filename is retained for display/download. Spaces, underscores, hyphens and punctuation are not stripped or treated as equivalent.
+
+A successful preflight atomically creates a renewable 15-minute filename reservation. QR Admin sends upload heartbeats to renew the lease while transfer is active. If heartbeats stop, the lease expires and is cleaned up/reconciled safely. Concurrent uploads must not acquire the same canonical filename key.
+
+For uncertain Bot1 upload outcomes, the backend must reconcile the Telegram channel before retrying, so a lost response after a successful post does not create a duplicate. Retry only transient failures and cap each upload job at three total attempts. This upload-side policy is separate from Provider Bot download-side retries.
