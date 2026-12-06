@@ -187,3 +187,17 @@ The baseline is exactly: `files`, `qr_codes`, `provider_file_refs`, `download_li
   6. **Expired tokens:** Reject expired tokens; expiry alone is not replay evidence and must not automatically revoke a session.
 - Replay-triggered revocation may require the legitimate admin to log in again. This is an intentional security-versus-availability trade-off.
 - Q02 approves the architecture and behavior; exact SQL columns, constraints, indexes, signing algorithm/key-rotation parameters, and implementation details still require schema/security review and tests.
+
+## Q03 — Single active admin session (LOCKED)
+
+- **Option B — Single Active Session:** each admin account has at most one active session across all devices.
+- A successful login on a new device atomically revokes the previous active session and establishes the new session. The previous session's refresh token and access tokens must be rejected.
+- Enforce the invariant server-side and in the database; client-side logout or best-effort sequencing is insufficient.
+- Concurrent logins for the same admin must be serialized or protected by an equivalent database-enforced mechanism so they cannot leave multiple active sessions. The final successful transaction determines the sole active session.
+- Session replacement must be atomic. If the transaction fails, do not report login success or leave a partially replaced/ambiguous state.
+- Every authenticated request must reject access tokens associated with revoked sessions. Check session status or use an equivalent promptly consistent revocation mechanism; short access-token expiry alone is insufficient for immediate revocation.
+- Refresh rejects revoked sessions and continues to enforce all Q02 signed-token, digest, expiry, replay-detection and atomic-rotation rules.
+- Logout revokes the current session. Expired/revoked session cleanup is required.
+- Log sanitized session replacement/revocation security events; never log raw access or refresh tokens.
+- Trade-off: logging in on a second device signs out the first device. Multiple simultaneous admin devices are not supported.
+- Exact SQL constraints/indexes, transaction/locking strategy and access-token revocation implementation remain subject to schema review and tests.
