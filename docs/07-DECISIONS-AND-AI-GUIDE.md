@@ -149,11 +149,11 @@ Approval records the standards; it does not claim that the corresponding impleme
 | D-02 | APPROVED | When an upload is identified as a duplicate, show a warning and reject the duplicate upload. Do not create another file/QR record. |
 | D-03 | APPROVED — FULLY LOCKED | Provide separate admin actions for QR-only deletion and Telegram-original deletion. QR-only deletion removes the QR image and QR database record but preserves the Telegram original and file record. Telegram-original deletion removes the Telegram source and all associated database records, plus permanently deletes the linked QR image from the private Supabase `qr-codes` bucket and its `qr_codes` database record. No linked QR record/image is retained. |
 | D-04 | APPROVED | When a visitor scans/opens a disabled QR code, QR Sharing displays the exact disabled-state message: “QR Code Disable”. |
-| D-05 | APPROVED | Set the configured maximum upload size to 2000 MB (decimal MB), not 2048 MiB. End-to-end support must still be proven by deployment tests before being advertised as reliable. |
+| D-05 | APPROVED | Set a fixed maximum file payload size of exactly 2,000,000,000 bytes (2000 MB using decimal units). This is not 2 GiB / 2,147,483,648 bytes. Enforce the same cap consistently; end-to-end support must still be proven by deployment tests before being advertised as reliable. |
 | D-09 | APPROVED | Admin dashboard GitHub Actions status must show live status and cached records for the most recent 7 days. Historical cache must not exceed the existing 7-day retention ceiling. |
 
 D-03 is fully locked. Telegram-original deletion permanently deletes its associated QR image and QR database record as well as the source-related database records. No linked QR record/image is retained.
 
 ## Remaining decision status
 
-P-03 through P-06, P-11 through P-15, P-17 and P-18 remain unapproved unless another explicit owner decision exists. D-06, D-07 and D-08 remain OPEN. D-03's linked-object cascade is fully approved and LOCKED. Do not infer approval from a proposal appearing elsewhere in the documentation.
+P-03 through P-06, P-11 through P-15, P-17 and P-18 remain unapproved unless another explicit owner decision exists. D-06, D-07 and D-08 remain OPEN. D-03's linked-object cascade is fully approved and LOCKED. D-05's hard file-payload cap is exactly 2,000,000,000 bytes (2000 decimal MB), not 2 GiB. Do not infer approval from a proposal appearing elsewhere in the documentation.
