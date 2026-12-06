@@ -11,7 +11,7 @@ QR Files System is a Telegram-backed file distribution platform. An administrato
 
 ## Actors
 ### Administrator
-Signs in to QR Admin; uploads files; browses file and QR catalogs; previews, downloads, and shares QR images; views analytics and system status; customizes dashboard overview widgets.
+Signs in to QR Admin through Supabase Auth; uploads files; browses file and QR catalogs; previews, downloads, and shares QR images; views analytics and system status; customizes dashboard overview widgets.
 
 ### Public visitor
 Scans a QR code; views public file metadata; requests a temporary download token; confirms the download. No signup or login is required.
@@ -23,13 +23,13 @@ Bot1, named QR Files Uploader, posts files into the private channel.
 Provider bot identity/worker(s) resolve Telegram file references and provide the source stream to the Render gateway. Exact identity topology is OPEN; see 07-DECISIONS.
 
 ### Backend
-Authenticates admins, validates requests, coordinates Telegram and Supabase, creates QR records and download tokens, streams file data, records analytics, and exposes health information.
+Validates Supabase-issued access JWTs and authorizes provisioned admin identities, validates requests, coordinates Telegram and Supabase, creates QR records and download tokens, streams file data, records analytics, and exposes health information.
 
 ## Product surfaces
 
 ### QR Admin — Flutter native Android app
 Required sections:
-- Login only; no signup.
+- One Login page only; admin accounts are manually provisioned in Supabase Auth. No signup/registration, password reset, or in-app password-change flow.
 - Dashboard with configurable overview widgets (add, remove, reorder).
 - Upload Files.
 - Files: all registered files and complete admin metadata.
@@ -48,8 +48,26 @@ It must be a native Flutter app, not a WebView. Only Debug APK artifacts are req
 - Displays Download action and a confirmation warning.
 - Actual file bytes are streamed by Render. Vercel hosts the frontend only and must not proxy file bytes.
 
+## QR Admin authentication
+## Locked QR Admin authentication — Supabase Auth
+
+Supabase Authentication is the sole authentication provider for QR Admin. Do not implement a separate custom authentication system in the Render backend.
+
+- QR Admin exposes one authentication page: Login. The existing post-login admin areas (Dashboard, Upload Files, Files, QR Codes, Analytics, Status and Settings) remain part of the app. No signup, registration, password-reset or in-app password-change screens/endpoints.
+- Create the authorized admin user(s) manually in the existing Supabase project's Authentication user management. Set their login ID/email and password there. Never commit credentials or place them in the APK/repository.
+- Disable public signups. Only manually provisioned accounts may authenticate.
+- QR Admin signs in directly with Supabase Auth using the configured login ID/email and password. Supabase verifies credentials and issues/refreshes/revokes its own session tokens.
+- Use the official Supabase Flutter Auth client. Persist its session securely using Android Keystore-backed secure storage (a secure storage adapter); never persist the password or put session secrets in ordinary preferences.
+- Logout calls Supabase Auth sign-out and clears local session material.
+- Render does not verify passwords, generate its own admin access/refresh tokens, rotate custom refresh tokens, or maintain custom admin session families. It must validate Supabase-issued access JWTs (signature/accepted algorithm, issuer, audience, expiry) and authorize only explicitly provisioned admin identities, for example by matching the JWT subject to a server-side admin UUID allowlist in Render environment configuration. The allowlist is authorization configuration, not a second authentication system.
+- Never trust user-editable `user_metadata` for admin authorization. If trusted JWT metadata is used instead of a server-side UUID allowlist, it must be maintained only through trusted admin/server-side operations (for example `app_metadata`) and token refresh behavior must be accounted for.
+- Supabase Auth owns refresh-token rotation, session lifecycle and its configured session policy. Do not recreate Q01/Q02/Q03 custom session tables, signed refresh-token logic, replay-detection logic, single-device enforcement, or a custom session table in the application schema.
+- Keep Supabase service-role/secret keys on Render only. QR Admin uses only the appropriate public/publishable Supabase key; a public key is not an authorization control.
+- Keep backend admin endpoints protected by verified Supabase identity plus explicit admin authorization. RLS must still be enabled and correctly scoped; authenticated status alone does not grant access to every row.
+- This replaces the former custom Render authentication design and supersedes Q01, Q02 and Q03. The earlier Q04 Option C selection is obsolete and is not an active decision under this architecture.
+
 ## End-to-end journey
-1. Admin signs in to QR Admin with credentials verified by backend.
+1. Admin signs in on the QR Admin Login page; Supabase Auth verifies the manually provisioned credentials and issues its session.
 2. Admin selects a file on Android.
 3. App streams file to Render; neither app nor backend buffers the entire file in RAM.
 4. Backend streams upload to Telegram through Bot1 and Local Bot API.
@@ -70,7 +88,7 @@ It must be a native Flutter app, not a WebView. Only Debug APK artifacts are req
 ## Explicit non-goals
 - No historical scan/import of existing Telegram channel content. Only new files are indexed.
 - No public Telegram DM file service, search, or delivery.
-- No signup or public account system.
+- No public signup or public account system; QR Admin admin accounts are provisioned manually in Supabase Auth.
 - No permanent file archive or duplicate file-content cache in Supabase Storage.
 - No Vercel file-byte proxy.
 - No resumable/range downloads.
