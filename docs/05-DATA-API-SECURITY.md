@@ -256,3 +256,18 @@ Use **Option A — Signed Refresh Token + Session ID**, in conjunction with the 
   6. **Expired tokens:** Reject expired refresh tokens; expiry alone is not replay evidence and must not trigger automatic replay revocation.
 - A replay-triggered revocation can force the legitimate admin to log in again; this is an intentional security-versus-availability trade-off.
 - Architecture is approved; final SQL details, signing algorithm/key-rotation parameters, and implementation remain subject to schema/security review and testing.
+
+## Q03 — Single active admin session (APPROVED)
+
+Use **Option B — Single Active Session**: at most one active `admin_sessions` row per admin account across all devices.
+
+- On a new successful login, atomically revoke the previous active session and create/activate the new session. The previous session's refresh token and access tokens must be rejected.
+- Enforce this on the server/database, not through client-side logout or best-effort sequencing.
+- Serialize concurrent login attempts for the same admin, or use an equivalent database-enforced strategy, so no two active sessions can remain. The final successful transaction determines the sole active session.
+- Perform replacement atomically. If the transaction fails, do not report login success or leave a partially replaced/ambiguous session state.
+- Every authenticated API request must reject access tokens associated with revoked sessions. Check current session status or implement an equivalent promptly consistent revocation mechanism; access-token expiry alone is not enough for immediate revocation.
+- Refresh must reject revoked sessions while preserving Q02 signature verification, current-token digest comparison, expiry/replay rules and atomic rotation.
+- Logout revokes the current session. Expired/revoked session cleanup is required.
+- Record sanitized session replacement/revocation security events; never log raw access or refresh tokens.
+- Trade-off: a new device login immediately signs out the previous device. Simultaneous multi-device admin sessions are not supported.
+- Policy is approved; exact SQL constraints/indexes, transaction/locking strategy and access-token revocation implementation remain subject to schema review and tests.
