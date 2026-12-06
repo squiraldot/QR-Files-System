@@ -111,3 +111,14 @@ A phase is complete only when acceptance criteria are met, relevant automated te
 - Analytics, visitor, and download logs: maximum 7-day retention with mandatory automatic cleanup.
 
 GET download tokens are sensitive bearer secrets. Redact token path segments from all logs, use HTTPS, set `Referrer-Policy: no-referrer`, and preserve the 30-second expiry and atomic one-time consumption.
+
+
+## Additional approved requirements
+
+- **Admin credentials (D-01):** Admin password changes are environment-variable-only. Update the Render-side configured login/password-hash variables; do not add an in-app password-change or self-service reset feature.
+- **Duplicate uploads (D-02):** Detect duplicate uploads, warn the admin, and reject the duplicate. Do not create duplicate file or QR records.
+- **QR deletion (D-03):** Provide a distinct admin action to delete a QR code. Delete its QR image object and corresponding QR database record. This action must not delete the Telegram original.
+- **Telegram original deletion (D-03):** Provide a separate admin action to delete the original Telegram channel file. Remove the corresponding database records for the deleted source. The exact treatment of its linked QR record/image (delete it too versus retain it as disabled/unavailable) remains OPEN and must be confirmed before implementation.
+- **Disabled QR (D-04):** When a disabled QR is opened, the public page displays “QR Code Disable”.
+- **Maximum upload size (D-05):** Configured maximum upload size is 2000 MB (decimal MB). This is a configured cap, not proof of end-to-end performance. Do not advertise reliable 2 GB support until the full Render + Local Bot API upload path passes representative tests.
+- **GitHub Actions status (D-09):** Admin Status must show live workflow status and cached status records covering the most recent 7 days. Retention must not exceed the global 7-day ceiling.
