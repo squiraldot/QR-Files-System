@@ -141,3 +141,18 @@ Reject Range requests consistently (for example 416 or documented 400). Do not a
 - Rate-limit metadata/token endpoints and cap concurrent large transfers.
 - CORS is not authentication.
 - Minimize visitor telemetry and define log retention before production.
+
+
+## Locked analytics and visitor-log retention
+- Analytics, visitor telemetry, and download event logs have a maximum retention of 7 days.
+- Automated cleanup must delete eligible records once they reach 7 days of age; cleanup must be monitored and failures surfaced.
+- Minimize visitor identifiers/IP collection. Never log raw tokens or secrets.
+
+## Separate Render services and ephemeral filesystem
+- Backend (Python + FastAPI) and Telegram Local Bot API are separate Render services in one account/workspace.
+- Both filesystems are ephemeral. No persistent disk and no shared filesystem.
+- Local Bot API absolute file paths are valid only inside that service. Backend cannot open them directly.
+- Use an authenticated private service-to-service streaming relay/interface. Stream with backpressure and bounded memory; do not create a permanent duplicate archive.
+- After restart/redeploy, detect stale paths and re-resolve the Telegram file.
+- QR Sharing uses Next.js on Vercel. Public route is `https://qrsharing.com/f/{file_code}` with cryptographically random opaque codes.
+- Render download gateway uses GET. Redact token path segments from logs and set `Referrer-Policy: no-referrer`.
