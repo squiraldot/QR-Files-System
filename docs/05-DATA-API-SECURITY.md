@@ -238,3 +238,21 @@ The approved application baseline contains exactly 12 tables: `files`, `qr_codes
 - Use UUID internal primary keys, BIGINT byte sizes/Telegram identifiers, explicit foreign keys, uniqueness constraints and indexes for file lookup, token expiry, cache expiry, updates and retention.
 - RLS is enabled for application tables. Public clients access only narrow Render API endpoints. Supabase service-role key stays on Render.
 - Exact SQL columns, FK deletion actions, constraints and RLS policies must be finalized in reviewed migrations before production application; the approved inventory does not imply migrations are already implemented.
+
+## Q02 — Signed refresh-token reuse detection (APPROVED)
+
+Use **Option A — Signed Refresh Token + Session ID**, in conjunction with the Q01 `admin_sessions` table. The application database remains at exactly 12 tables; do not add a token-history table.
+
+- Each refresh token is digitally signed and contains a cryptographically random high-entropy `sid` and unique `jti`, plus issue and expiry claims.
+- Store only SHA-256 of the complete current refresh token in `admin_sessions`; never store the raw refresh token or previous-token history.
+- Verify the signature and allowed algorithm before trusting `sid` or any other claim. Then validate expiry and session state and compare the presented token digest to the current stored digest.
+- A correctly signed, unexpired token whose `sid` identifies an existing session but whose digest no longer matches the current digest is evidence of refresh-token reuse. Revoke the affected session family and record a security event.
+- Mandatory security requirements:
+  1. **Signature verification first:** An invalidly signed/forged token must never be able to revoke a session using an untrusted `sid`.
+  2. **Atomic rotation:** Use a transaction or conditional update so only one concurrent refresh request can replace the current digest successfully.
+  3. **Signing-key protection:** Signing secrets remain in Render environment configuration. Define signing-key rotation and accepted-key validation.
+  4. **High-entropy session ID:** Generate `sid` cryptographically randomly; never use sequential or guessable values.
+  5. **Replay response:** A validly signed, previously rotated token identifying the session triggers session-family revocation and security-event logging.
+  6. **Expired tokens:** Reject expired refresh tokens; expiry alone is not replay evidence and must not trigger automatic replay revocation.
+- A replay-triggered revocation can force the legitimate admin to log in again; this is an intentional security-versus-availability trade-off.
+- Architecture is approved; final SQL details, signing algorithm/key-rotation parameters, and implementation remain subject to schema/security review and testing.
