@@ -186,3 +186,38 @@ The baseline is exactly: `files`, `qr_codes`, `provider_file_refs`, `download_li
 - Separate liveness and readiness checks. Monitor backend, Local Bot API, bots/channel ingestion, Supabase, Render, Vercel and GitHub Actions as applicable; show component status, timestamp and sanitized reason.
 - Use UTC timestamps and automatically delete analytics, visitor and download logs at the seven-day boundary. Monitor cleanup and surface failures; minimize visitor data.
 - Validated job states: `queued`, `processing`, `retrying`, `completed`, `failed`, and `cancelled` only where cancellation is supported. Download interruption is the `download_interrupted` event, not a new event name. Store sanitized error code/reason and attempt metadata.
+
+## Additional locked requirements — Q11 to Q18
+
+### Filename duplicate matching and reservation (Q11–Q12)
+- Duplicate matching is case-insensitive and Unicode-normalized. Use a deterministic canonical comparison key based on Unicode NFC normalization and Unicode case-folding; retain the exact original filename separately for display and download.
+- Do not collapse or ignore spaces, underscores, hyphens, punctuation, or other characters beyond the approved case/Unicode normalization behavior.
+- A filename reservation is a renewable 15-minute lease. Upload heartbeats renew it while the upload is active. If heartbeats stop, the lease expires and becomes eligible for safe cleanup/reconciliation.
+- Reservation acquisition must remain atomic across concurrent upload requests. Finalization, release, expiry and cleanup must be race-safe.
+
+### Bot1 upload recovery (Q13)
+- Before retrying a failed/uncertain Bot1 upload, reconcile the Telegram channel state to determine whether the post was already created; do not blindly create duplicate channel posts when the response was lost.
+- Retry only transient failures, with a maximum of three total attempts per upload job. Permanent failures do not receive blind retries.
+- Keep Bot1 upload retry state distinct from the already-approved Provider Bot download-side retry policy (D-06).
+
+### File types (Q14)
+- Accept all file types subject to the exact 2,000,000,000-byte file-payload cap.
+- Sanitize filenames and validate MIME/type metadata. MIME metadata validation is not malware scanning and does not prove a file is safe.
+- Serve downloads as attachments with safe headers; do not execute uploaded content on the QR Sharing origin.
+
+### Admin provisioning and revocation (Q15)
+- Manually create the admin account in Supabase Authentication, keep public signup disabled, and add that user's Supabase Auth UUID to the Render admin allowlist.
+- To revoke access, remove the UUID from the Render allowlist immediately and disable the corresponding Supabase Auth user. Do not build a separate provisioning portal or custom admin-auth system.
+
+### Visitor IP privacy (Q16)
+- Store an HMAC-derived IP identifier for analytics/rate-limit correlation; do not persist raw IP addresses in analytics or download logs.
+- Keep these records within the existing maximum seven-day retention. The HMAC key is a server-side secret and must never be exposed to clients or logs.
+- Request-time IP signals may still be used transiently for rate limiting; do not treat the HMAC identifier as authentication.
+
+### Debug APK distribution (Q17)
+- Publish Debug APKs only as GitHub Actions workflow artifacts for manual owner download. Do not automatically publish them to GitHub Releases.
+
+### Acceptance and verification (Q18)
+- Required acceptance combines automated CI, owner manual smoke tests, a complete end-to-end workflow checklist, failure/recovery tests, and security checks.
+- Representative large-file and concurrency load tests are not a mandatory Q18 acceptance gate because Option C was not selected. They may still be run as additional validation.
+- The 2,000,000,000-byte configured cap is not proof of reliable 2 GB end-to-end operation. Do not advertise 2 GB reliability or claim numeric concurrency capacity without measured evidence.
