@@ -179,7 +179,7 @@ Before registering a new upload, compare it against the system's defined duplica
 
 ### Deletion contracts — D-03
 - QR-only deletion is a separate action: delete the QR image object from the private `qr-codes` bucket and delete its `qr_codes` database row. It must not delete the Telegram source message/file or the source `files` row.
-- Telegram-original deletion is a separate action: delete the original Telegram channel message/file and remove database records corresponding to that deleted source. The fate of the linked QR image and `qr_codes` row is still OPEN: confirm whether to cascade-delete them or retain a disabled/unavailable QR record before implementing this action.
+- Telegram-original deletion is a separate action: delete the original Telegram channel message/file, permanently delete the associated QR image object from the private `qr-codes` Storage bucket, and remove the associated `qr_codes` row plus all database records corresponding to the deleted source. Do not retain a disabled/unavailable QR record. Treat the operation as an idempotent, coordinated cleanup: record/retry partial failures safely so Telegram deletion, Storage deletion, and database cleanup cannot silently drift apart.
 - Both actions require authorization, explicit confirmation, idempotent cleanup, and safe handling of partial failures. Never leave untracked Storage objects or misleading active metadata.
 
 ### Disabled QR — D-04
