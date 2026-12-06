@@ -1,0 +1,143 @@
+# 05 — Database, Storage, API, Security
+
+## Supabase database
+Use the existing Supabase project. All schema changes must be version-controlled SQL migrations under supabase/migrations. Validate migrations before production application.
+
+### Proposed tables
+These are the design baseline; validate exact SQL types, constraints, and indexes against actual implementation before applying.
+
+**files**
+- id UUID primary key.
+- file_code unique opaque public code.
+- filename, size_bytes BIGINT, mime_type, status, created_at, updated_at.
+- telegram_chat_id BIGINT and telegram_message_id BIGINT kept private.
+- telegram_file_unique_id as identity hint only.
+- Unique (telegram_chat_id, telegram_message_id).
+- Bot-specific telegram_file_id belongs in provider_file_refs, not a universal field.
+
+**qr_codes**
+- id, file_id FK, public_url, storage_bucket default qr-codes, storage_path, status, created_at.
+- Store object path, not a permanent public object URL.
+
+**provider_file_refs**
+- id, file_id FK, provider_key, telegram_file_id, telegram_message_id, status, created_at.
+- Unique (file_id, provider_key). Required to support multiple bot identities safely.
+
+**download_link_cache**
+- id, file_id FK, provider_key, local_file_path, generated_at, expires_at, status.
+- 30-minute TTL. Reference/path only; no file bytes.
+
+**download_tokens**
+- id, file_id FK, token_hash unique, created_at, expires_at, consumed_at, status.
+- 30-second TTL. Store hash only, never raw token.
+
+**download_logs**
+- file_id, provider_key, requested_at, completed_at, status (started/completed/failed), bytes_transferred, duration_ms.
+- Avoid collecting unnecessary visitor data. Never store raw tokens.
+
+**upload_jobs**
+- idempotency key, admin identity, filename/size, job state, Telegram message identity when available, safe failure detail, timestamps.
+
+**bot_updates**
+- Telegram update_id unique, bot identity, receive/process timestamps, processing state, safe error summary.
+
+**bot_dm_notices**
+- Telegram user ID unique across all bots, notice timestamp, originating bot identifier.
+
+**admin_preferences**
+- dashboard widget order/visibility and supported UI preferences.
+
+**system_health_logs**
+- sanitized component status, check time, latency, safe error summary.
+
+### Indexes and constraints
+Unique file_code; unique Telegram chat/message pair; unique token_hash; token expiry/status index; path-cache file/expiry index; download-log file/time index; unique update_id; unique DM notice user ID; provider refs file/provider/status index.
+
+## Storage
+- Supabase Storage bucket qr-codes must be PRIVATE.
+- It stores QR image objects only.
+- No source file archive or permanent file-content cache.
+- Admin QR access requires backend authorization and either short-lived signed URL or authenticated backend streaming.
+- Never enable public read merely for convenience.
+
+## RLS and database access
+- Enable RLS on application tables.
+- Public browser must not directly query privileged tables.
+- Public metadata comes from narrow backend allowlisted endpoints.
+- Supabase service-role key is Render-only.
+- Backend must enforce admin authorization in addition to RLS.
+- No privileged key in Flutter, website bundle, or Git repository.
+
+## API baseline
+Prefix: /api/v1. HTTPS in deployment. JSON for control/metadata; stream file bytes (never base64 large files). Validate all inputs. Use stable error codes and never return internal paths, Telegram IDs, SQL, or stack traces.
+
+### Public
+- GET /api/v1/files/{file_code}: safe filename, size, MIME type, availability only.
+- POST /api/v1/files/{file_code}/get: creates fresh token each call; no login; rate-limited.
+- GET /api/v1/download/{token}: Render gateway; atomically consume token, resolve provider/path, reject Range, stream bytes, log result. GET is a proposed method; final method must preserve browser download and token privacy.
+
+### Admin (all require valid admin token)
+- POST /api/v1/admin/auth/login
+- POST /api/v1/admin/auth/logout
+- POST /api/v1/admin/uploads
+- GET /api/v1/admin/uploads/{job_id}
+- GET /api/v1/admin/files
+- GET /api/v1/admin/files/{id}
+- GET /api/v1/admin/qr-codes
+- GET /api/v1/admin/qr-codes/{id}/image
+- GET /api/v1/admin/analytics
+- GET /api/v1/admin/status
+- GET/PATCH /api/v1/admin/settings
+
+No signup endpoint. Telegram webhook endpoints must verify authenticity and deduplicate updates. Health endpoints distinguish liveness from readiness and must not leak sensitive diagnostics.
+
+## Token correctness
+On every Get this File:
+1. Generate cryptographically secure random token.
+2. Store only SHA-256 (or stronger suitable digest) of token.
+3. created_at = current time; expires_at = created_at + 30 seconds.
+4. Return raw token once over HTTPS.
+5. On confirmed download, atomically consume exactly once.
+
+Illustrative SQL:
+UPDATE public.download_tokens
+SET consumed_at = now(), status = 'consumed'
+WHERE token_hash = :token_hash
+  AND status = 'active'
+  AND consumed_at IS NULL
+  AND expires_at > now()
+RETURNING file_id;
+
+Concurrent replays must have only one winner. Canceling the confirmation dialog does not call this endpoint; token expiry continues.
+
+## Non-resumable transfer
+Reject Range requests consistently (for example 416 or documented 400). Do not advertise Accept-Ranges. Do not implement range slicing. If transfer is interrupted after token consumption, visitor must request a new token. Server cannot reliably disable browser/OS pause UI; it can only reject resume/range requests.
+
+## Local path cache and storage reality
+- Path-reference cache TTL 30 minutes.
+- Fresh token on every request regardless of cache.
+- Local Bot API getFile path may become invalid after Render restart/redeploy or ephemeral filesystem loss.
+- Validate file exists/readable before stream; regenerate stale reference.
+- DB cache expiry does not delete physical files.
+- Cleanup is a separate filesystem lifecycle task and must not delete active stream files.
+- Local Bot API internal filesystem use is unavoidable. No permanent app-managed duplicate archive is the goal, not a false claim of zero disk use.
+
+## Admin authentication
+- Login only, no signup.
+- Server-side environment config: ADMIN_LOGIN_ID and ADMIN_PASSWORD_HASH.
+- Use modern password hashing such as Argon2id.
+- Never embed password/hash in APK or website.
+- Signed expiring access token with signing key stored only on Render.
+- QR Admin stores session using Android secure storage.
+- Rate-limit login and use generic error responses.
+
+## Secret and privacy rules
+- Telegram bot tokens, Supabase service-role key, admin password hash, token signing key, webhook secret: server-side secrets only.
+- GitHub Actions secrets only for deployment tasks that need them; never print them.
+- Public API must not expose Telegram IDs, provider bot identity, local path, storage path, admin data, or raw errors.
+- Redact tokens, credentials, signed URLs, and sensitive headers from logs.
+- Validate filename, MIME, size, request framing; sanitize Content-Disposition filename.
+- Stream with bounded memory/backpressure.
+- Rate-limit metadata/token endpoints and cap concurrent large transfers.
+- CORS is not authentication.
+- Minimize visitor telemetry and define log retention before production.
