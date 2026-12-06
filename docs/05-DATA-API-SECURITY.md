@@ -148,11 +148,15 @@ Reject Range requests consistently (for example 416 or documented 400). Do not a
 - Automated cleanup must delete eligible records once they reach 7 days of age; cleanup must be monitored and failures surfaced.
 - Minimize visitor identifiers/IP collection. Never log raw tokens or secrets.
 
-## Separate Render services and ephemeral filesystem
-- Backend (Python + FastAPI) and Telegram Local Bot API are separate Render services in one account/workspace.
-- Both filesystems are ephemeral. No persistent disk and no shared filesystem.
-- Local Bot API absolute file paths are valid only inside that service. Backend cannot open them directly.
-- Use an authenticated private service-to-service streaming relay/interface. Stream with backpressure and bounded memory; do not create a permanent duplicate archive.
+## Same Render service/container and ephemeral filesystem
+- Backend (Python + FastAPI) and Telegram Local Bot API run as separate processes inside the same Render service/container.
+- Both share the service-local ephemeral filesystem. No persistent disk.
+- Backend can open Local Bot API absolute file paths directly inside the same container; a cross-service streaming relay is not required.
+- Use reliable process supervision, health checks for both processes, graceful shutdown, and resource/concurrency limits.
 - After restart/redeploy, detect stale paths and re-resolve the Telegram file.
 - QR Sharing uses Next.js on Vercel. Public route is `https://qrsharing.com/f/{file_code}` with cryptographically random opaque codes.
 - Render download gateway uses GET. Redact token path segments from logs and set `Referrer-Policy: no-referrer`.
+
+
+## Locked same-container deployment
+Backend and Telegram Local Bot API run as separate processes in one Render service/container and share its ephemeral filesystem. Backend can directly access Local Bot API file paths within that container; no cross-service relay is required. No persistent disk. Supervise both processes, health-check each, and recover stale paths after restarts.
