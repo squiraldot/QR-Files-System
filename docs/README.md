@@ -7,7 +7,7 @@ This directory is the authoritative product and engineering specification. Read 
 2. 02-REQUIREMENTS.md — locked requirements and non-goals.
 3. 03-ARCHITECTURE.md — platform responsibilities, components, data flows.
 4. 04-TELEGRAM.md — bot ecosystem, Local Bot API, file identity constraints.
-5. 05-DATA-API-SECURITY.md — database, storage, API, authentication, security.
+5. 05-DATA-API-SECURITY.md — database, storage, API, Supabase Auth integration, security.
 6. 06-DELIVERY-ROADMAP.md — infrastructure, CI/CD, phases, acceptance gates.
 7. 07-DECISIONS-AND-AI-GUIDE.md — unresolved decisions and mandatory AI instructions.
 
