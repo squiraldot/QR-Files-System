@@ -20,5 +20,7 @@ The docs directory contains the product overview, locked requirements, system ar
 - Every Get this File request creates a fresh single-use token with a 30-second lifetime.
 - Downloads are non-resumable; Range requests are rejected.
 - The Supabase path-reference cache is 30 minutes and does not store file contents.
+- QR Admin checks the selected filename against Supabase metadata before transferring file bytes; matching filenames are rejected.
+- Render and Vercel deployments run automatically from main only after their corresponding CI checks pass.
 
 Read the documentation before implementing or changing behavior. Open architecture decisions are explicitly marked and must not be guessed.
