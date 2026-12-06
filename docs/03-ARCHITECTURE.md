@@ -60,15 +60,17 @@ QR visitor browser --download URL--> Render streaming gateway
 No custom Render password verification, JWT issuance, refresh-token rotation, replay-detection, or `admin_sessions` table is part of this design.
 
 ## Upload flow
-1. Admin selects file in app.
-2. App streams file to Render using authenticated request.
-3. Backend validates admin, size, MIME metadata, filename, and upload state.
-4. Backend streams to Bot1 via Local Bot API; no full-file RAM buffering.
-5. Telegram confirms channel post/message.
-6. Backend registers metadata idempotently.
-7. Channel update handler may see same message; unique source identity prevents duplicate row.
-8. QR metadata/image is generated and stored privately.
+1. Admin selects a file in QR Admin; the file remains selected on the Android device.
+2. App sends only the filename to the authenticated Render preflight endpoint. No file bytes are sent during filename verification.
+3. QR Admin displays **Verifying** while Render checks the filename against registered files and active upload reservations in Supabase.
+4. If a matching filename exists, Render rejects the request with a duplicate-filename result; the app keeps the selected file local and displays a clear duplicate warning. No file bytes are uploaded and no Telegram post is created.
+5. If no match exists, Render atomically creates a filename reservation. This reservation must serialize concurrent checks so two uploads cannot both pass for the same filename.
+6. Only after the reservation succeeds does QR Admin display **Uploading** and send the file bytes to Render. Render streams the bytes to Bot1 through the Local Bot API with bounded memory/backpressure; no full-file RAM buffering or application staging file is used for duplicate detection.
+7. On successful Telegram posting, register the file/QR metadata and finalize the reservation. On failed/cancelled uploads, safely release or expire the reservation so it cannot block the filename indefinitely.
+8. The Telegram channel update handler may see the same message; unique source identity prevents duplicate registration.
 9. App receives upload job status and QR association.
+
+Filename matching is the approved duplicate criterion, not content fingerprinting. Same content under a different filename is not detected; a different file with an already-registered matching filename is rejected.
 
 ## Download flow
 1. Visitor opens the public QR file route: `https://qrsharing.com/f/{file_code}`.
