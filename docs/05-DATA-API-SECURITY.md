@@ -20,11 +20,11 @@ These are the design baseline; validate exact SQL types, constraints, and indexe
 - Store object path, not a permanent public object URL.
 
 **provider_file_refs**
-- id, file_id FK, provider_key, telegram_file_id, telegram_message_id, status, created_at.
-- Unique (file_id, provider_key). Required to support multiple bot identities safely.
+- id, file_id FK, provider_key (the single configured Provider Bot identity key), telegram_file_id, telegram_message_id, status, created_at.
+- Unique (file_id, provider_key). Under locked O-01, there is one active Provider Bot reference per file; worker slots do not create separate provider-reference rows.
 
 **download_link_cache**
-- id, file_id FK, provider_key, local_file_path, generated_at, expires_at, status.
+- id, file_id FK, provider_key (single Provider Bot identity), local_file_path, generated_at, expires_at, status.
 - 30-minute TTL. Reference/path only; no file bytes.
 
 **download_tokens**
@@ -32,7 +32,7 @@ These are the design baseline; validate exact SQL types, constraints, and indexe
 - 30-second TTL. Store hash only, never raw token.
 
 **download_logs**
-- file_id, provider_key, requested_at, completed_at, status (started/completed/failed), bytes_transferred, duration_ms.
+- file_id, provider_key (single Provider Bot identity), worker_slot_id (1–4, operational telemetry), requested_at, completed_at, status (started/completed/failed), bytes_transferred, duration_ms.
 - Avoid collecting unnecessary visitor data. Never store raw tokens.
 
 **upload_jobs**
@@ -74,7 +74,7 @@ Prefix: /api/v1. HTTPS in deployment. JSON for control/metadata; stream file byt
 ### Public
 - GET /api/v1/files/{file_code}: safe filename, size, MIME type, availability only.
 - POST /api/v1/files/{file_code}/get: creates fresh token each call; no login; rate-limited.
-- GET /api/v1/download/{token}: Render gateway; atomically consume token, resolve provider/file stream through authenticated Local Bot API service relay, reject Range, stream bytes, log result. GET is the locked method; redact token path segments from logs and set `Referrer-Policy: no-referrer`.
+- GET /api/v1/download/{token}: Render gateway; atomically consume token, resolve the single Provider Bot identity's file reference and Local Bot API path within the same Render container, acquire one of four bounded worker slots, reject Range, stream bytes, and log the outcome. No cross-service relay. GET is locked; redact token path segments from logs and set `Referrer-Policy: no-referrer`.
 
 ### Admin (all require valid admin token)
 - POST /api/v1/admin/auth/login
@@ -138,7 +138,7 @@ Reject Range requests consistently (for example 416 or documented 400). Do not a
 - Redact tokens, credentials, signed URLs, and sensitive headers from logs.
 - Validate filename, MIME, size, request framing; sanitize Content-Disposition filename.
 - Stream with bounded memory/backpressure.
-- Rate-limit metadata/token endpoints and cap concurrent large transfers.
+- Rate-limit metadata/token endpoints and cap concurrent large transfers at the configured worker-pool limit (initially four slots). Do not treat four slots as a guaranteed throughput or large-file concurrency promise.
 - CORS is not authentication.
 - Minimize visitor telemetry and define log retention before production.
 
@@ -147,6 +147,13 @@ Reject Range requests consistently (for example 416 or documented 400). Do not a
 - Analytics, visitor telemetry, and download event logs have a maximum retention of 7 days.
 - Automated cleanup must delete eligible records once they reach 7 days of age; cleanup must be monitored and failures surfaced.
 - Minimize visitor identifiers/IP collection. Never log raw tokens or secrets.
+
+## Locked Provider architecture — O-01
+- Use one actual Telegram Provider Bot identity for download-side file access and four logical concurrent worker slots behind it.
+- The Provider Bot must receive new channel posts (`channel_post`) and capture its own bot-specific `file_id` for each file. Bot1's `file_id` is not interchangeable; `file_unique_id` is not downloadable.
+- `provider_file_refs` stores the single Provider Bot identity's reference per file. Worker slots do not need separate provider references or duplicate Telegram posts.
+- `download_logs.worker_slot_id` may record which logical slot handled a transfer; it is operational telemetry, not a Telegram bot identity.
+- Bound the pool at four initially, make the limit configurable, and validate it under concurrent large-file tests. A failure of the single Provider Bot identity/channel access affects all slots; there is no independent bot failover.
 
 ## Same Render service/container and ephemeral filesystem
 - Backend (Python + FastAPI) and Telegram Local Bot API run as separate processes inside the same Render service/container.
