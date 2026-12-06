@@ -132,7 +132,7 @@ GET download tokens are sensitive bearer secrets. Redact token path segments fro
 - Rotate refresh token on each successful refresh, detect replay/reuse, revoke the affected session family, and revoke the active session on logout.
 - QR Admin stores refresh/session credentials in Android Keystore-backed secure storage; access token remains in memory where practical. Logout clears local credentials.
 - D-01 remains authoritative: password changes only through Render environment variables; no in-app password change or self-service reset.
-- Durable refresh-session state must be represented in a reviewed schema mapping. Do not silently expand the approved 11-table inventory; seek explicit approval if an additional table is required.
+- Q01 is LOCKED: durable refresh-session state uses a dedicated `admin_sessions` table, expanding the application database inventory to 12 tables. Store only refresh-token digests; implement atomic rotation, reuse detection, session revocation, expiry and cleanup. Final SQL details remain subject to schema review.
 
 ### File transfer, API formats and security
 - Upload/download use bounded chunk streaming with backpressure; never buffer full files in RAM.
@@ -150,8 +150,8 @@ GET download tokens are sensitive bearer secrets. Redact token path segments fro
 ### Analytics
 The only approved analytics events are `token_created`, `download_completed`, `download_failed`, `download_expired`, and `download_interrupted`. Do not add a `download_cancelled` event: canceling confirmation does not call the download endpoint.
 
-### Approved 11-table database inventory
-The baseline is exactly: `files`, `qr_codes`, `provider_file_refs`, `download_link_cache`, `download_tokens`, `download_logs`, `upload_jobs`, `bot_updates`, `bot_dm_notices`, `admin_preferences`, and `system_health_logs`.
+### Approved 12-table database inventory
+The baseline is exactly: `files`, `qr_codes`, `provider_file_refs`, `download_link_cache`, `download_tokens`, `download_logs`, `upload_jobs`, `bot_updates`, `bot_dm_notices`, `admin_preferences`, `system_health_logs`, and `admin_sessions`.
 - Use UUID internal IDs, BIGINT byte sizes and Telegram numeric identifiers, explicit foreign keys, unique constraints and appropriate lookup/expiry/time indexes.
 - Keep provider-specific Telegram `file_id` in `provider_file_refs`; QR object paths in private Storage metadata; token SHA-256 digests only.
 - Enable RLS; public clients must use narrow Render endpoints; service-role key remains Render-only.
