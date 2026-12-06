@@ -28,7 +28,7 @@ The five names/roles are the current bot plan. Whether Provider1–Provider4 are
 | Platform | Responsibility | Prohibited responsibility |
 |---|---|---|
 | GitHub | Monorepo, docs, Actions | Runtime secrets in source |
-| Render | One account/workspace with separate Backend and Telegram Local Bot API services; actual upload/download streaming | Treat ephemeral paths as permanent or assume cross-service shared filesystem |
+| Render | One service/container running Backend and Telegram Local Bot API; actual upload/download streaming | Treat ephemeral paths as permanent or assume persistent storage |
 | Supabase | PostgreSQL metadata/state and private QR image storage | Public source-file archive |
 | Vercel | QR Sharing frontend hosting | File-byte proxy/download gateway |
 | Telegram | Private channel and file platform | Expose credentials or internal IDs to public |
@@ -98,9 +98,10 @@ A phase is complete only when acceptance criteria are met, relevant automated te
 
 
 ## Locked technology and deployment decisions
-- Render topology: Backend and Telegram Local Bot API are separate services in the same account/workspace.
-- Both services use ephemeral filesystems. No persistent disk and no shared filesystem.
-- Local Bot API paths are local to that service; Backend must use an authenticated private streaming relay/interface, not open the path directly.
+- Render topology: Backend and Telegram Local Bot API run in the same Render service/container.
+- Both processes share the same service-local ephemeral filesystem; Backend can access Local Bot API paths within the container.
+- No persistent disk. Files may disappear after restart/redeploy, so stale paths must be detected and re-resolved.
+- Run both processes with reliable supervision, health checks, graceful shutdown, and explicit resource/concurrency limits.
 - Backend framework: Python + FastAPI.
 - QR Sharing framework: Next.js, hosted on Vercel.
 - Download method: HTTP GET.
