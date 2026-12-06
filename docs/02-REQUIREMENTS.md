@@ -95,3 +95,17 @@ CI is separate from Debug APK artifact generation and deployment. Owner manually
 
 ## Completion
 A phase is complete only when acceptance criteria are met, relevant automated tests pass, security behavior is reviewed, deployment evidence exists where applicable, and manual tests are documented. A successful build alone is not completion.
+
+
+## Locked technology and deployment decisions
+- Render topology: Backend and Telegram Local Bot API are separate services in the same account/workspace.
+- Both services use ephemeral filesystems. No persistent disk and no shared filesystem.
+- Local Bot API paths are local to that service; Backend must use an authenticated private streaming relay/interface, not open the path directly.
+- Backend framework: Python + FastAPI.
+- QR Sharing framework: Next.js, hosted on Vercel.
+- Download method: HTTP GET.
+- Public QR URL: `https://qrsharing.com/f/{file_code}`.
+- File code: cryptographically random opaque code, never sequential or derived from a database ID.
+- Analytics, visitor, and download logs: maximum 7-day retention with mandatory automatic cleanup.
+
+GET download tokens are sensitive bearer secrets. Redact token path segments from all logs, use HTTPS, set `Referrer-Policy: no-referrer`, and preserve the 30-second expiry and atomic one-time consumption.
