@@ -92,7 +92,7 @@ Independent workflows:
 - render-deploy.yml: Render deployment.
 - website-deploy.yml: Vercel deployment.
 
-CI is separate from Debug APK artifact generation and deployment. Owner manually smoke-tests Android app, website, Telegram workflow, and end-to-end journey.
+CI is separate from Debug APK artifact generation and deployment. Render deployment is automatic from main only after the corresponding GitHub Actions CI checks pass (Render deploy mode: **After CI Checks Pass**). Vercel website deployment is also automatic after its website CI checks pass. No separate manual production-deployment approval gate is required. Supabase migration validation remains separate and must not blindly mutate production. Owner manually smoke-tests Android app, website, Telegram workflow, and end-to-end journey.
 
 ## Completion
 A phase is complete only when acceptance criteria are met, relevant automated tests pass, security behavior is reviewed, deployment evidence exists where applicable, and manual tests are documented. A successful build alone is not completion.
@@ -115,8 +115,13 @@ GET download tokens are sensitive bearer secrets. Redact token path segments fro
 
 ## Additional approved requirements
 
-- **Admin credentials (D-01):** Admin credentials are managed in Supabase Authentication. No public signup, password-reset page, or in-app password-change flow.
-- **Duplicate uploads (D-02):** Detect duplicate uploads, warn the admin, and reject the duplicate. Do not create duplicate file or QR records.
+- **Admin credentials (D-01):** Admin credentials are managed in Supabase Authentication. Admin login ID is email + password. Initial admin authentication is password-only (no MFA flow). No public signup, password-reset page, or in-app password-change flow.
+- **Admin authorization (Q02/Q03):** Render authorizes admins by matching the verified Supabase JWT `sub` UUID against a server-side Render environment allowlist and verifies access JWTs with the project's asymmetric Supabase JWKS keys, including signature, algorithm, issuer, audience and expiry.
+- **Admin session policy (Q04):** Use default Supabase Auth session policy; do not add custom session restrictions or an application session manager. Multiple-device/session behavior follows Supabase defaults.
+- **Database access (Q06):** Backend-only application database access. QR Admin does not directly access application tables; Render uses its server-side credentials after JWT verification and admin authorization. RLS remains enabled.
+- **Foreign keys (Q07):** Hybrid strategy: safe purely relational dependent rows may cascade; relationships involving Telegram/Storage or other external resources use restrictive FK behavior and explicit idempotent deletion orchestration.
+- **Schema review (Q08):** Strict production schema review is mandatory before migrations are applied: exact columns/types, constraints, indexes, foreign keys/delete actions, uniqueness, and RLS policies must be inspected and approved.
+- **Duplicate filenames (D-02):** Before transferring any file bytes, QR Admin sends only the selected filename to Render. Show **Verifying** while Render checks registered file names and active upload reservations in Supabase. If a matching filename exists, reject the upload with a clear duplicate-filename warning; do not transfer file bytes or create another Telegram post/file/QR record. If no match exists, atomically reserve the filename and only then show **Uploading** and begin the file transfer. Filename matching is the approved duplicate criterion; this is not content-hash detection.
 - **QR deletion (D-03):** Provide a distinct admin action to delete a QR code. Delete its QR image object and corresponding QR database record. This action must not delete the Telegram original.
 - **Telegram original deletion (D-03):** Provide a separate admin action to delete the original Telegram channel file. Permanently delete the linked QR image from the private Supabase `qr-codes` bucket and delete its `qr_codes` database record, along with all database records corresponding to the deleted Telegram source. Do not retain a soft-deleted, disabled/unavailable, tombstone, or orphaned QR record/image. This is the owner's explicitly confirmed deletion cascade.
 - **Disabled QR (D-04):** When a disabled QR is opened, the public page displays “QR Code Disable”.
@@ -168,8 +173,8 @@ The baseline is exactly: `files`, `qr_codes`, `provider_file_refs`, `download_li
 - Enable RLS; public clients must use narrow Render endpoints; service-role key remains Render-only.
 - Exact SQL definitions and deletion actions are finalized in reviewed migrations before production; approval of the inventory is not proof that migrations exist.
 
-### Duplicate content and deletion consistency
-- D-02 duplicate detection uses server-verified incremental SHA-256 content fingerprinting; filename/size alone are insufficient. Duplicate content is warned/rejected before a second retained Telegram source or duplicate file/QR registration. Use bounded ephemeral preflight/staging or an equally safe flow; no full-file RAM buffering or permanent source archive.
+### Duplicate filename check and deletion consistency
+- D-02 duplicate prevention is filename-based, not content-based. QR Admin keeps the selected file local while it sends only the filename for preflight. Render checks registered filenames and active upload reservations before accepting file bytes. A match rejects the upload before any file-byte transfer to Render/Telegram. A non-match must be atomically reserved in the database before the app enters Uploading, preventing simultaneous same-name uploads from racing through the check. On successful upload, finalize the reservation as the registered file; on failed/cancelled upload, release or expire the reservation safely. Do not calculate or require SHA-256 content fingerprints for duplicate detection. Same content under a different filename is not detected; different content with an already-used matching filename is rejected.
 - D-03 deletion uses idempotent retry-safe orchestration across Telegram, private QR Storage and PostgreSQL. Require admin authorization/confirmation, block public token creation while deletion is pending, recover partial failures, and remove all source-associated rows and QR image/row on successful completion. No completed deletion leaves tombstones/orphans.
 
 ### Token lifecycle and temporary filesystem
