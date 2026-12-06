@@ -15,7 +15,7 @@ The docs directory contains the product overview, locked requirements, system ar
 - Vercel hosts the QR Sharing frontend only; it must not proxy file bytes.
 - Supabase stores PostgreSQL metadata and private QR images.
 - Telegram Local Bot API Server is part of the intended large-file architecture.
-- QR Admin is a native Flutter Android app. Debug APK only.
+- QR Admin is a native Flutter Android app using Supabase Auth for its single Login page; admin users are manually provisioned and public signup is disabled. Debug APK only.
 - Public QR visitors do not need an account.
 - Every Get this File request creates a fresh single-use token with a 30-second lifetime.
 - Downloads are non-resumable; Range requests are rejected.
