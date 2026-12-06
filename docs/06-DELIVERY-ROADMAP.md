@@ -66,8 +66,8 @@ Acceptance: structure coherent, no secrets, CI runs independently, Debug APK art
 Provision Bot1, the single QR Files Provider bot, and private channel; grant the Provider Bot the minimum channel-admin status needed to receive `channel_post` updates; validate that it receives new Bot1 uploads and captures its own bot-specific `file_id`; Local Bot API; new-post-only ingestion; update idempotency; restricted DM notice; bot health; configure the initial four-slot bounded worker pool.
 Acceptance: Bot1 posts; Provider Bot receives the matching channel post and records its own valid `file_id`; new file registers once; duplicate updates are safe; no historical scan; global DM notice deduplication; four logical slots share one provider identity; worker concurrency is bounded and observable.
 
-### Phase 03 — Flutter upload and file registration
-Admin login; file picker; streamed Android-to-Render upload; backend-to-Telegram streaming; progress/job state; metadata registration; idempotent retry; validate large-file behavior.
+### Phase 03 — Supabase Auth, Flutter upload and file registration
+Implement the single QR Admin Login page using Supabase Auth; manually provision admin user(s), disable public signup, secure session persistence with Android Keystore-backed storage, and validate Supabase JWT/admin allowlist on Render. Then implement file picker; streamed Android-to-Render upload; backend-to-Telegram streaming; progress/job state; metadata registration; idempotent retry; validate large-file behavior.
 Acceptance: small/large tests within documented limit, bounded memory, no duplicate posts/records on retry.
 
 ### Phase 04 — QR generation and private catalog
