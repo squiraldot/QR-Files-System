@@ -186,7 +186,7 @@ Before registering a new upload, compare it against the system's defined duplica
 The public QR Sharing page must show the exact state text “QR Code Disable” when the scanned QR is disabled. It must not offer token creation or download for that QR.
 
 ### Upload size — D-05
-Configured maximum upload size is 2000 MB (decimal MB). Enforce it at the app/API boundary and in streaming validation. This setting alone does not establish reliable end-to-end 2 GB support; prove it through tests on the actual Render plan and Local Bot API deployment.
+The fixed maximum uploaded file payload is exactly 2,000,000,000 bytes (2000 MB using decimal units; not 2 GiB / 2,147,483,648 bytes). Enforce the same byte limit at the app/API boundary and during streaming validation. HTTP multipart/request framing overhead is separate from the file-payload limit. This configured cap alone does not establish reliable end-to-end 2 GB support; prove it through tests on the actual Render plan and Local Bot API deployment.
 
 ### GitHub Actions status — D-09
 Admin Status must combine live workflow status with cached status records for the most recent 7 days. Clearly distinguish live results from cached historical records and their timestamps. Cached records must be automatically pruned within the global maximum 7-day retention.
