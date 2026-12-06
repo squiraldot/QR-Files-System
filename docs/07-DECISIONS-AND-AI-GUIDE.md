@@ -35,8 +35,6 @@
 30. Analytics, visitor, and download logs have a maximum 7-day retention with automatic cleanup.
 
 ### Locked decisions
-**Q01 — Dedicated admin session persistence table.** The owner approved adding a dedicated `admin_sessions` table as the 12th application table. It stores durable server-side admin refresh-session state independently from file/download records. Store only a cryptographic hash/digest of the current refresh token, never the raw token. Support atomic refresh-token rotation, session-family reuse/replay detection, individual session revocation on logout, expiry, and cleanup. The exact final SQL columns, constraints, indexes, RLS policies, and transaction implementation remain part of the detailed schema review; the table decision itself is LOCKED. This explicitly supersedes the former 11-table-only constraint.
-
 **O-01 — Provider architecture: one Provider Bot identity + four concurrent download worker slots.** The system uses one actual Telegram Provider Bot identity for download-side file access. Four logical worker slots process up to four concurrent download jobs, subject to configured capacity limits and measured Render/Local Bot API performance. Worker slots share the same Provider Bot credentials and bot-specific file references; they are not four Telegram bot identities and do not require four copies of each file.
 
 The Provider Bot must be added to the private source channel with the required channel-admin status so it receives `channel_post` updates. It captures its own bot-specific `file_id` from each new channel post and stores that reference for download resolution. Bot1's `file_id` must never be substituted for the Provider Bot's `file_id`.
@@ -140,7 +138,7 @@ The following proposed standards have been explicitly approved by the owner:
 | P-09 | APPROVED | Generate QR images on the backend. |
 | P-10 | APPROVED | Store QR image objects in the private Supabase Storage bucket `qr-codes`. |
 | P-03 | APPROVED | Prefix application API routes with `/api/v1/`; future breaking contracts may use a new major API version. |
-| P-04 | SUPERSEDED | Former custom signed access/rotating refresh-token architecture is replaced by Supabase Auth. |
+| P-04 | APPROVED | Supabase Auth is the sole QR Admin authentication and session provider; Render validates Supabase-issued JWTs and authorizes provisioned admin identities. |
 | P-05 | APPROVED | QR Admin persists the Supabase Auth session securely using Android Keystore-backed storage; Supabase Auth SDK manages refresh/session lifecycle. |
 | P-06 | APPROVED | Store only SHA-256 digest of high-entropy random download tokens; never persist raw token. |
 | P-11 | APPROVED | Stream uploads/downloads in bounded chunks with backpressure; never buffer a complete source file in RAM. |
@@ -172,17 +170,17 @@ D-03 is fully locked. Telegram-original deletion permanently deletes its associa
 
 ## Remaining decision status
 
-All P-series standards P-01 through P-18 listed as APPROVED above are owner-approved. D-01 through D-09 are APPROVED. Q01/Q02/Q03 custom admin-session decisions are SUPERSEDED by the Supabase Auth architecture. The application database inventory is 11 tables; Supabase manages its internal Auth tables separately. P-18/D-07 numeric concurrency ceilings remain intentionally benchmark-gated; the policy and control model are locked, not unmeasured capacity numbers. D-03's linked-object cascade is fully approved and LOCKED. D-05's hard file-payload cap is exactly 2,000,000,000 bytes (2000 decimal MB), not 2 GiB.
+All P-series standards P-01 through P-18 listed as APPROVED above are owner-approved. D-01 through D-09 are APPROVED. Supabase Auth is the sole QR Admin authentication provider; no custom admin-session architecture is used. The application database inventory is 11 tables; Supabase manages its internal Auth tables separately. P-18/D-07 numeric concurrency ceilings remain intentionally benchmark-gated; the policy and control model are locked, not unmeasured capacity numbers. D-03's linked-object cascade is fully approved and LOCKED. D-05's hard file-payload cap is exactly 2,000,000,000 bytes (2000 decimal MB), not 2 GiB.
 
 ## Newly locked implementation contracts
 
-### P-03 to P-06 — API, admin sessions and token storage
-- All application API routes use the `/api/v1/` prefix. Breaking API contracts require a deliberate new version; do not silently change existing v1 semantics.
-- Admin login returns a short-lived signed access token (initial target 15 minutes) and a refresh token (initial target 7-day session family). Refresh tokens rotate on every successful refresh. Detect refresh-token reuse/replay and revoke the affected token family/session. Logout revokes the active refresh session. Lifetimes remain configurable.
-- Password verification remains server-side using Argon2id; D-01 remains in force: password changes only through Render environment configuration, with no in-app reset/change flow.
-- Persist refresh credentials only in Android Keystore-backed secure storage; keep access tokens in memory where practical. Clear session material on logout. Never store credentials in ordinary preferences or embed them in the APK.
-- Schema decision (Q01 LOCKED): rotating refresh tokens use a dedicated `admin_sessions` table, making the application database inventory 11 tables. The table decision is approved; exact SQL columns, constraints, indexes, RLS policies, and atomic transaction details remain to be finalized in the detailed schema review.
-- Download tokens are high-entropy cryptographically random bearer secrets. Store only SHA-256(token), return the raw token once over HTTPS, and compare/consume atomically. This is not password hashing.
+### P-03 to P-06 — API and Supabase Auth integration
+- All application API routes use the `/api/v1/` prefix. Breaking API contracts require a deliberate new version.
+- Supabase Auth verifies admin credentials and manages access/refresh tokens and session lifecycle. QR Admin has one Login page; admin users are manually provisioned and public signup is disabled.
+- Persist the Supabase Auth client session securely using Android Keystore-backed storage; never store passwords or embed secrets in the APK.
+- Render validates Supabase-issued access JWTs and authorizes only identities on a server-side admin UUID allowlist. Do not trust user-editable `user_metadata` for authorization.
+- Do not implement a custom password verifier, access/refresh token issuer, refresh replay detector, single-device session manager, or application `admin_sessions` table.
+- Download tokens are separate from admin authentication: generate high-entropy random secrets, store only SHA-256(token), and consume atomically.
 
 ### P-11 to P-15, P-17 and P-18 — transfer/API/security
 - File upload and download use bounded chunk streaming with backpressure. Never buffer the whole file in RAM or base64 JSON.
@@ -209,7 +207,7 @@ Only these five event names are approved: `token_created`, `download_completed`,
 Do not record `download_cancelled`. Canceling the confirmation dialog does not call the download endpoint; client-side cancellation telemetry is outside this approved server analytics contract. Keep the global seven-day maximum retention.
 
 ### Locked 11-table database baseline
-The application database baseline is exactly these 12 tables: `files`, `qr_codes`, `provider_file_refs`, `download_link_cache`, `download_tokens`, `download_logs`, `upload_jobs`, `bot_updates`, `bot_dm_notices`, `admin_preferences`, `system_health_logs`.
+The application database baseline is exactly these 11 tables: `files`, `qr_codes`, `provider_file_refs`, `download_link_cache`, `download_tokens`, `download_logs`, `upload_jobs`, `bot_updates`, `bot_dm_notices`, `admin_preferences`, `system_health_logs`.
 - Use UUID primary keys for internal entities, opaque unique `file_code`, BIGINT for byte sizes and Telegram numeric identifiers, explicit foreign keys, unique constraints, status/timestamp fields, and indexes for lookup/expiry/retention paths.
 - Keep bot-specific `file_id` only in `provider_file_refs`; one active Provider Bot reference per file under O-01.
 - Store QR object paths (not public URLs) in `qr_codes`; bucket remains private and QR images only.
@@ -252,40 +250,6 @@ Implement deletion as an idempotent, retry-safe orchestration across Telegram, p
 ### Upload/download job states
 Use explicit, validated job states: `queued`, `processing`, `retrying`, `completed`, `failed`, and `cancelled` only where cancellation is genuinely supported (for example an upload job cancelled before irreversible Telegram posting). Keep download interruption as the approved `download_interrupted` analytics event, not an extra analytics event name. Store timestamps, attempt count and sanitized error code/reason; never expose internal stack traces or credentials.
 
-## Q02 — SUPERSEDED: Signed refresh token with session ID
-
-The owner approved **Option A — Signed Refresh Token + Session ID** for admin refresh-token reuse detection. This decision builds on Q01's dedicated `admin_sessions` table and does not add a token-history table; the approved application database inventory remains exactly 12 tables.
-
-- Each refresh token is digitally signed and carries a high-entropy session identifier (`sid`) and a unique token identifier (`jti`), alongside issue/expiry claims.
-- `admin_sessions` stores only the SHA-256 digest of the current complete refresh token, never the raw token. It stores the session-family state addressed by `sid`.
-- On refresh, verify the token's signature and allowed signing algorithm before trusting any claim, then validate expiry and session state. Compare the presented token digest with the current stored digest.
-- If a correctly signed, unexpired token identifies an existing session but its digest is no longer current, treat it as reuse/replay and revoke that affected session family.
-- **Security requirements (all mandatory):**
-  1. **Signature verification first:** Never trust or act on a `sid` from an invalidly signed token. A forged token must not be able to revoke another admin's session.
-  2. **Atomic rotation:** Only one concurrent refresh request may successfully rotate a session. Use a database transaction or conditional update so the current digest is replaced atomically and competing requests cannot both succeed.
-  3. **Signing-key protection:** Keep signing secrets only in Render environment configuration. Define signing-key rotation and validation of tokens signed by currently accepted keys.
-  4. **High-entropy session ID:** Generate `sid` cryptographically randomly; do not use sequential or guessable identifiers.
-  5. **Replay response:** A validly signed, previously rotated token that still identifies the session must trigger revocation of the affected session family and a security event log.
-  6. **Expired tokens:** Reject expired tokens for refresh. Expiry alone must not be treated as proof of replay or trigger automatic replay-based revocation.
-- Do not persist previous refresh-token hashes in a separate history table. The signed `sid` identifies the session; the mismatch between a verified token's digest and the current stored digest detects reuse.
-- A replay-triggered family revocation may require the legitimate admin to log in again. This is an intentional security-versus-availability trade-off.
-- Q02 locks the architecture and security behavior, not the final SQL column definitions, signing algorithm/key-rotation parameters, or implementation. Those details require schema/security review and tests before production use.
-
-## Q03 — SUPERSEDED: One active admin session per account
-
-The owner approved **Option B — Single Active Session**. Each admin account may have at most one active session across all devices. A successful login on a new device atomically revokes the previous active session and establishes the new session. The previous session's refresh token and access tokens must be rejected.
-
-- Enforce the one-active-session invariant server-side in the database transaction; do not rely on client-side logout or best-effort sequencing.
-- Concurrent login attempts for the same admin must serialize or use an equivalent database-enforced mechanism so they cannot leave multiple active sessions. The final successful transaction determines the sole active session.
-- Revoke the prior session before/atomically with establishing the new active session. If the transaction fails, do not report login success or leave an ambiguous partially replaced session.
-- Every authenticated request must reject access tokens belonging to revoked sessions. Validate the session state (or use an equivalent promptly consistent revocation mechanism); short access-token expiry alone is not sufficient for immediate revocation.
-- Refresh requests must reject revoked sessions, in addition to Q02 signature, digest, expiry, replay-detection and atomic-rotation checks.
-- Logout revokes the current session. Expired/revoked session cleanup remains required.
-- Record sanitized session replacement/revocation security events without logging raw access/refresh tokens.
-- Trade-off: logging in on another device immediately signs out the previous device. This is intentional; multi-device simultaneous sessions are not supported.
-- Q03 locks the single-session policy and behavior. Exact SQL constraints/indexes, transaction/locking strategy, and access-token revocation implementation remain subject to schema review and tests.
-
-
 ## Superseding authentication decision — Supabase Auth (LOCKED)
 
-The owner replaced the custom QR Admin authentication design with Supabase Auth as the sole authentication provider. Admin user(s) are manually created in the existing Supabase project's Authentication user management; public signup is disabled. QR Admin has one Login page only, with no signup/registration, password-reset, or in-app password-change flow. The Supabase Flutter Auth client verifies credentials and manages session/refresh lifecycle. Session material is persisted securely using Android Keystore-backed storage. Render verifies Supabase-issued JWTs and authorizes only identities on a server-side admin UUID allowlist. No custom password verifier, Argon2id login, custom access/refresh token issuer, custom refresh rotation/replay detection, single-device enforcement, or application `admin_sessions` table is permitted under this decision. The application DB baseline returns to 11 tables; Supabase's internal Auth schema is separate. Q01, Q02 and Q03 are superseded. The previously selected Q04 Option C is obsolete and is not carried forward.
+The owner replaced the custom QR Admin authentication design with Supabase Auth as the sole authentication provider. Admin user(s) are manually created in the existing Supabase project's Authentication user management; public signup is disabled. QR Admin has one Login page only, with no signup/registration, password-reset, or in-app password-change flow. The Supabase Flutter Auth client verifies credentials and manages session/refresh lifecycle. Session material is persisted securely using Android Keystore-backed storage. Render verifies Supabase-issued JWTs and authorizes only identities on a server-side admin UUID allowlist. No custom password verifier, Argon2id login, custom access/refresh token issuer, custom refresh rotation/replay detection, single-device enforcement, or application `admin_sessions` table is permitted under this decision. The application DB baseline returns to 11 tables; Supabase's internal Auth schema is separate. This is the sole active QR Admin authentication decision.
