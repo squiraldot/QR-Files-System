@@ -74,7 +74,7 @@ Prefix: /api/v1. HTTPS in deployment. JSON for control/metadata; stream file byt
 ### Public
 - GET /api/v1/files/{file_code}: safe filename, size, MIME type, availability only.
 - POST /api/v1/files/{file_code}/get: creates fresh token each call; no login; rate-limited.
-- GET /api/v1/download/{token}: Render gateway; atomically consume token, resolve provider/path, reject Range, stream bytes, log result. GET is a proposed method; final method must preserve browser download and token privacy.
+- GET /api/v1/download/{token}: Render gateway; atomically consume token, resolve provider/file stream through authenticated Local Bot API service relay, reject Range, stream bytes, log result. GET is the locked method; redact token path segments from logs and set `Referrer-Policy: no-referrer`.
 
 ### Admin (all require valid admin token)
 - POST /api/v1/admin/auth/login
