@@ -103,3 +103,11 @@ Owner manually tests Android installation/login/upload, Telegram channel registr
 - Public URL: `https://qrsharing.com/f/{file_code}`; `file_code` is cryptographically random and opaque, never sequential.
 - Download method is HTTP GET. Redact token path segments from logs and set `Referrer-Policy: no-referrer`.
 - Analytics, visitor, and download logs must be automatically cleaned at 7 days; retention must never exceed 7 days.
+
+
+## Approved operational acceptance criteria
+
+- **2000 MB upload cap (D-05):** Enforce a 2000 MB (decimal MB) maximum. Phase 03 and Phase 08 must test the full upload path and resource limits; the configured cap must not be represented as verified 2 GB capacity until those tests pass.
+- **GitHub Actions status (D-09):** Phase 07 must present live workflow status plus cached status records for the previous 7 days, with source/timestamp clarity and automatic expiry within the global 7-day retention.
+- **Duplicate uploads (D-02):** Upload registration must warn and reject duplicates without creating duplicate Telegram/file/QR records.
+- **Deletion (D-03):** QR-only deletion and Telegram-original deletion must be separate admin actions with corresponding database cleanup. The Telegram-delete-to-QR cascade behavior remains an explicit blocker pending owner clarification.
