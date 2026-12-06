@@ -190,3 +190,51 @@ The fixed maximum uploaded file payload is exactly 2,000,000,000 bytes (2000 MB 
 
 ### GitHub Actions status — D-09
 Admin Status must combine live workflow status with cached status records for the most recent 7 days. Clearly distinguish live results from cached historical records and their timestamps. Cached records must be automatically pruned within the global maximum 7-day retention.
+
+
+## Owner-approved security and transfer standards
+
+### API and authentication
+- All application API routes are versioned under `/api/v1/`.
+- Admin authentication uses Argon2id password verification on Render, a signed access token (initial target 15 minutes) and a rotating refresh-token family (initial target 7 days). Lifetimes are configurable.
+- Rotate refresh tokens on every successful refresh; detect reuse/replay and revoke the affected session family. Logout revokes the active refresh session. No signup or password reset/change endpoint; D-01 environment-only password updates remain authoritative.
+- QR Admin stores refresh/session credentials in Android Keystore-backed secure storage; access tokens stay in memory where practical. Clear session credentials on logout.
+- Refresh-token rotation needs durable server-side session state. The approved baseline remains 11 tables; do not add a twelfth table without an explicit schema-impact approval. Resolve storage in a reviewed schema extension before implementing session rotation.
+- Download tokens are high-entropy random secrets. Store only SHA-256(token), never the raw value.
+
+### Streaming and HTTP responses
+- Uploads/downloads use bounded chunk streaming and backpressure. Never load a full file into RAM.
+- JSON is used for control, metadata and structured errors. File content uses streamed binary/multipart bodies; large files are never base64-encoded.
+- Download response uses attachment disposition and a sanitized filename. Remove path separators/control characters and prevent Content-Disposition/header injection.
+- Reject Range requests and do not advertise resumable support. Interrupted transfer requires a fresh token.
+- Keep Vercel out of all file-byte transfer; Render streams actual bytes.
+
+### Webhooks, rate limits and concurrency
+- Authenticate Telegram webhook requests with the configured secret.
+- Persist unique Telegram `update_id` and make all update processing/side effects idempotent.
+- Configure endpoint-specific rate limits: strict admin login throttling, public metadata limits, stricter token-creation limits and download protections. Use multiple signals where appropriate; IP-only throttling is insufficient. Return controlled 429 responses and `Retry-After` when appropriate.
+- Four Provider worker slots are logical Telegram retrieval slots, not a global HTTP stream limit. Enforce separate configurable global active-stream, per-file and per-IP limits with bounded queue/wait behavior. Return controlled 429/503 responses when capacity is unavailable. Numeric stream ceilings are set only after Render load/resource tests.
+
+### Duplicate fingerprinting and deletion consistency
+- D-02 duplicate identity is server-verified SHA-256 of file content, calculated incrementally while streaming. Filename and size alone are insufficient.
+- Coordinate hash preflight with Telegram forwarding so duplicate content does not leave a second retained channel source or create duplicate file/QR rows. Any ephemeral staging is bounded by the configured upload cap, is not a permanent archive, and must be cleaned safely.
+- D-03 deletion is an idempotent orchestration across Telegram source deletion, private QR Storage object deletion and PostgreSQL cleanup. Require authorization and explicit confirmation. Recover partial failures; prevent public token creation while deletion is pending. On successful completion, remove all source-associated records and QR image/row; no tombstone or orphan remains.
+
+### Token lifecycle and cache/filesystem cleanup
+- Every Get this File creates a new 30-second token. Confirmation cancel does not consume it.
+- Validate file availability and reserve required stream capacity before atomic token consumption. Capacity rejection must not burn a token. Consume exactly once immediately before streaming; after consumption, interruption requires a new token.
+- Track active Local Bot API file reads. Cleanup must never remove a file used by an active stream.
+- A 30-minute path-cache expiry does not delete the physical Local Bot API file. Re-resolve stale paths after restart/redeploy. Clean only application-owned temporary staging safely; no permanent source archive.
+- Never log raw tokens, credentials, internal filesystem paths or sensitive headers.
+
+### Analytics events and retention
+Only these server analytics event names are approved: `token_created`, `download_completed`, `download_failed`, `download_expired`, and `download_interrupted`. Do not record `download_cancelled`; canceling the confirmation dialog never calls the download endpoint.
+- Use UTC timestamps.
+- Automatically delete analytics, visitor and download-log data at the seven-day boundary; monitor cleanup and surface failures.
+- Minimize visitor identifiers and IP collection.
+
+### Database inventory and access
+The approved application baseline contains exactly 11 tables: `files`, `qr_codes`, `provider_file_refs`, `download_link_cache`, `download_tokens`, `download_logs`, `upload_jobs`, `bot_updates`, `bot_dm_notices`, `admin_preferences`, and `system_health_logs`.
+- Use UUID internal primary keys, BIGINT byte sizes/Telegram identifiers, explicit foreign keys, uniqueness constraints and indexes for file lookup, token expiry, cache expiry, updates and retention.
+- RLS is enabled for application tables. Public clients access only narrow Render API endpoints. Supabase service-role key stays on Render.
+- Exact SQL columns, FK deletion actions, constraints and RLS policies must be finalized in reviewed migrations before production application; the approved inventory does not imply migrations are already implemented.
