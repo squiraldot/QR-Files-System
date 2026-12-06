@@ -28,7 +28,7 @@ The five names/roles are the current bot plan. Whether Provider1–Provider4 are
 | Platform | Responsibility | Prohibited responsibility |
 |---|---|---|
 | GitHub | Monorepo, docs, Actions | Runtime secrets in source |
-| Render | Backend, Telegram integration, Local Bot API deployment, actual upload/download streaming | Treat ephemeral paths as permanent |
+| Render | One account/workspace with separate Backend and Telegram Local Bot API services; actual upload/download streaming | Treat ephemeral paths as permanent or assume cross-service shared filesystem |
 | Supabase | PostgreSQL metadata/state and private QR image storage | Public source-file archive |
 | Vercel | QR Sharing frontend hosting | File-byte proxy/download gateway |
 | Telegram | Private channel and file platform | Expose credentials or internal IDs to public |
